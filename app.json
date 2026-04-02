@@ -35,7 +35,11 @@
           "enableGooglePay": true
         }
       ]
-    ]
-  
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "cab71479-835c-410e-ac23-5384f9853463"
+      }
+    }
   }
 }
