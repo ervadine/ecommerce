@@ -40,7 +40,7 @@ const AddressForm = ({
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   // Google Maps API Key - Replace with your actual API key
-  const apiKey = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || 'AIzaSyBmiDn7wr-zD-7EFUx5WqAKUFgKdaUkols'
+  const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY|| 'AIzaSyBmiDn7wr-zD-7EFUx5WqAKUFgKdaUkols'
 
   const stateCodeToName = {
     'AL': 'Alabama', 'AK': 'Alaska', 'AZ': 'Arizona', 'AR': 'Arkansas',

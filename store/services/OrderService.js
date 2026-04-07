@@ -8,13 +8,17 @@ const cache = new Map();
 const OrderService = {
   // POST /api/orders/create-payment-intent - Create Stripe payment intent
 
-createPaymentIntent: async (orderData, paymentMethod = 'stripe') => {
+createPaymentIntent: async (orderData, paymentMethod = 'stripe', options = {}) => {
     try {
+      const { useSavedCard = false, savedPaymentMethodId = null } = options;
+      
       console.log('🔵 OrderService: Creating payment intent with:', {
         orderDataTotal: orderData?.total,
         paymentMethod,
         hasShippingAddress: !!orderData?.shippingAddress,
-        itemsCount: orderData?.items?.length
+        itemsCount: orderData?.items?.length,
+        useSavedCard,
+        hasSavedPaymentMethodId: !!savedPaymentMethodId
       });
 
       // Validate orderData
@@ -30,6 +34,8 @@ createPaymentIntent: async (orderData, paymentMethod = 'stripe') => {
       const requestPayload = {
         orderData: orderData,
         paymentMethod: paymentMethod,
+        useSavedCard: useSavedCard,  // ADD THIS
+        savedPaymentMethodId: savedPaymentMethodId,  // ADD THIS
         metadata: {
           source: 'web_checkout',
           checkout_type: 'stripe_elements'
@@ -44,7 +50,9 @@ createPaymentIntent: async (orderData, paymentMethod = 'stripe') => {
       console.log('🔵 OrderService: Sending payment intent request:', {
         hasOrderData: !!requestPayload.orderData,
         total: requestPayload.orderData?.total,
-        paymentMethod: requestPayload.paymentMethod
+        paymentMethod: requestPayload.paymentMethod,
+        useSavedCard: requestPayload.useSavedCard,
+        hasSavedPaymentMethodId: !!requestPayload.savedPaymentMethodId
       });
 
       const response = await api.post('/orders/create-payment-intent', requestPayload);
@@ -52,9 +60,9 @@ createPaymentIntent: async (orderData, paymentMethod = 'stripe') => {
 
       console.log('🟢 OrderService: Payment intent response received:', {
         success: responseData?.success,
-        hasClientSecret: !!responseData?.paymentIntent?.clientSecret,
-        hasPaymentIntentId: !!responseData?.paymentIntent?.id,
-        status: responseData?.paymentIntent?.status
+        hasClientSecret: !!responseData?.paymentIntent?.clientSecret || !!responseData?.clientSecret,
+        hasPaymentIntentId: !!responseData?.paymentIntent?.id || !!responseData?.paymentIntentId,
+        status: responseData?.paymentIntent?.status || responseData?.status
       });
 
       if (!responseData) {
@@ -66,31 +74,31 @@ createPaymentIntent: async (orderData, paymentMethod = 'stripe') => {
         throw new Error(errorMessage);
       }
 
-    
-   if (!responseData.clientSecret) {
-  console.error('❌ No clientSecret in response:', responseData);
-  throw new Error('No payment intent created. Please try again.');
-}
+      // Get client secret from either location
+      const clientSecret = responseData.paymentIntent?.clientSecret || 
+                          responseData.clientSecret || 
+                          responseData.paymentData?.clientSecret;
+      
+      const paymentIntentId = responseData.paymentIntent?.id || 
+                            responseData.paymentIntentId || 
+                            responseData.paymentData?.paymentIntentId;
 
-// TO THIS:
-// Check for client secret in both locations (paymentIntent and paymentData)
-const clientSecret = responseData.paymentIntent?.clientSecret || responseData.paymentData?.clientSecret;
-const paymentIntentId = responseData.paymentIntent?.id || responseData.paymentData?.paymentIntentId;
+      if (!clientSecret && !useSavedCard) {
+        console.error('❌ No clientSecret in response for new card:', responseData);
+        throw new Error('Payment intent created but no client secret received');
+      }
 
-if (!clientSecret) {
-  console.error('❌ No clientSecret found in response:', {
-    hasPaymentIntentClientSecret: !!responseData.paymentIntent?.clientSecret,
-    hasPaymentDataClientSecret: !!responseData.paymentData?.clientSecret,
-    responseData
-  });
-  throw new Error('Payment intent created but no client secret received');
-}
+      if (!paymentIntentId) {
+        console.error('❌ No paymentIntentId in response:', responseData);
+        throw new Error('Payment intent created but no ID received');
+      }
 
       console.log('✅ OrderService: Payment intent created successfully:', {
         paymentIntentId: paymentIntentId,
-        clientSecretPreview: clientSecret.substring(0, 20) + '...',
+        clientSecretPreview: clientSecret ? clientSecret.substring(0, 20) + '...' : 'no-client-secret',
         amount: responseData.paymentIntent?.amount || Math.round(orderData.total * 100),
-        currency: responseData.paymentIntent?.currency || 'usd'
+        currency: responseData.paymentIntent?.currency || 'usd',
+        useSavedCard
       });
 
       // Return data in the format expected by your frontend
@@ -100,10 +108,11 @@ if (!clientSecret) {
         paymentIntentId: paymentIntentId,
         amount: responseData.paymentIntent?.amount || Math.round(orderData.total * 100),
         currency: responseData.paymentIntent?.currency || 'usd',
-        status: responseData.paymentIntent?.status || 'requires_payment_method',
+        status: responseData.paymentIntent?.status || responseData.status || 'requires_payment_method',
         payment_method_types: responseData.paymentIntent?.payment_method_types || [],
         created: new Date(),
-        paymentData: responseData.paymentData // Include full payment data if available
+        paymentData: responseData.paymentData,
+        useSavedCard: useSavedCard
       };
 
     } catch (error) {
@@ -125,11 +134,12 @@ if (!clientSecret) {
 
           switch (status) {
             case 400: 
-              // Check for specific backend validation errors
               if (data?.message?.includes('Order data is required')) {
                 errorMessage = 'Order data is missing. Please refresh and try again.';
               } else if (data?.message?.includes('Valid order total is required')) {
                 errorMessage = 'Invalid order amount. Please check your cart.';
+              } else if (data?.message?.includes('payment method')) {
+                errorMessage = 'The saved payment method is invalid. Please add a new card.';
               } else {
                 errorMessage = errorMessage || 'Invalid payment request. Please check your information.';
               }
@@ -166,10 +176,11 @@ if (!clientSecret) {
   },
 
 // In OrderService.js - Update createOrder method
+// services/OrderService.js
 createOrder: async (orderData) => {
   try {
     console.log('🔵 OrderService: Creating order with data:', {
-      itemsCount: orderData?.items?.length || 0,
+      itemsCount: orderData?.items?.length || 0, 
       paymentMethod: orderData?.paymentMethod,
       paymentIntentId: orderData?.paymentIntentId,
       totalAmount: orderData?.orderTotals?.total,
@@ -185,9 +196,7 @@ createOrder: async (orderData) => {
       paymentMethod: orderData.paymentMethod,
       orderTotals: orderData.orderTotals,
       notes: orderData.notes || '',
-      // ✅ Ensure paymentIntentId is included
       paymentIntentId: orderData.paymentIntentId,
-      // Also include in paymentIntent for compatibility
       paymentIntent: {
         paymentIntentId: orderData.paymentIntentId
       }
@@ -199,23 +208,47 @@ createOrder: async (orderData) => {
       paymentMethod: orderPayload.paymentMethod
     });
 
+    // The interceptor already returns response.data, so response is the actual data
     const response = await api.post('/orders/create-order', orderPayload);
     
-  
-
-   return response.data;
+    console.log('🔵 OrderService: Response (already unwrapped by interceptor):', {
+      success: response?.success,
+      hasOrder: !!response?.order,
+      dataKeys: response ? Object.keys(response) : []
+    });
+    
+    // response is already the data object (not the full axios response)
+    if (!response) {
+      console.error('❌ OrderService: No response received');
+      throw new Error('No response from server');
+    }
+    
+    if (!response.success) {
+      console.error('❌ OrderService: Response indicates failure:', response.message);
+      throw new Error(response.message || 'Order creation failed');
+    }
+    
+    console.log('✅ OrderService: Order created successfully:', {
+      orderId: response.order?._id,
+      orderNumber: response.order?.orderNumber
+    });
+    
+    return response; // This already contains { success, order, message }
 
   } catch (error) {
     console.error('❌ OrderService: createOrder error:', {
       message: error.message,
       response: error.response?.data,
-      status: error.response?.status
+      status: error.response?.status,
+      fullError: error
     });
 
     let errorMessage = 'Failed to create order. Please try again.';
     
     if (error.response?.data?.message) {
       errorMessage = error.response.data.message;
+    } else if (error.message) {
+      errorMessage = error.message;
     }
     
     throw new Error(errorMessage);
@@ -1699,7 +1732,12 @@ handlePaymentFailure: async (orderId, paymentIntentId, errorMessage) => {
     }
 
     return stats;
-  }
+  },
+  
+
+
+
+
 };
 
 export default OrderService;

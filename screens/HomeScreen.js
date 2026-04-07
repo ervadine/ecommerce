@@ -70,7 +70,7 @@ const HomeScreen = ({ navigation }) => {
   const displayedBrands = brands.slice(0, 4);
   
   // Get all products (no featured filter)
-  const allProducts = products.slice(0, 4); // Show first 4 products on home screen
+  const allProducts = products.slice(0, 10); // Show first 4 products on home screen
   
   // Single function to fetch all data
   const fetchAllData = useCallback(async (showRefresh = false) => {
@@ -81,7 +81,7 @@ const HomeScreen = ({ navigation }) => {
       await Promise.all([
         dispatch(fetchCategories()).unwrap(),
         dispatch(fetchBrands()).unwrap(),
-        dispatch(getAllProducts({ page: 1, limit: 4 })).unwrap(),
+        dispatch(getAllProducts({ page: 1, limit: 10})).unwrap(),
         dispatch(fetchCompany()).unwrap(),
       ]);
     } catch (error) {
@@ -125,14 +125,14 @@ const HomeScreen = ({ navigation }) => {
           style={styles.heroImage}
         />
         <View style={styles.heroOverlay}>
-          <Text style={styles.heroTitle}>{company?.saleTitle || 'Summer Sale'}</Text>
-          <Text style={styles.heroSubtitle}>{company?.saleSubtitle || 'Up to 50% off'}</Text>
+          <Text style={styles.heroTitle}>{company?.saleTitle || 'Dar Collection'}</Text>
+          {/* <Text style={styles.heroSubtitle}>{company?.saleSubtitle || 'Up to 50% off'}</Text> */}
           <TouchableOpacity 
             style={styles.shopNowButton}
             onPress={() => navigation.navigate('ProductList', { category: null })}
           >
             <Text style={styles.shopNowText}>Shop Now</Text>
-          </TouchableOpacity>
+          </TouchableOpacity> 
         </View>
       </View>
 
@@ -208,7 +208,7 @@ const HomeScreen = ({ navigation }) => {
       return (
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>Failed to load products</Text>
-          <TouchableOpacity onPress={() => dispatch(getAllProducts({ page: 1, limit: 4 }))}>
+          <TouchableOpacity onPress={() => dispatch(getAllProducts({ page: 1, limit: 10 }))}>
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>

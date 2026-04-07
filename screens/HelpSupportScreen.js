@@ -18,13 +18,21 @@ import { useDispatch, useSelector } from 'react-redux';
 import { colors } from '../constants/colors';
 import { sendMessage, selectMessageError, selectMessageLoading, selectMessageSuccess, clearMessageState } from '../store/redux/messageSlice';
 import { selectUser } from '../store/redux/authSlice';
+import { selectCompany } from '../store/redux/companySlice';
 import styles from '../styles/helpSupportStyle';
+
 const HelpSupportScreen = ({ navigation }) => {
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
+  const company = useSelector(selectCompany);
   const messageLoading = useSelector(selectMessageLoading);
   const messageError = useSelector(selectMessageError);
   const messageSuccess = useSelector(selectMessageSuccess);
+
+  // Get company contact info with fallbacks
+  const companyEmail = company?.email || 'support@darcollection.com';
+  const companyPhone = company?.phone || '+1 (800) 555-1234';
+  const companyName = company?.name || 'Dar Collection';
 
   const [formData, setFormData] = useState({
     name: user?.firstName && user?.lastName ? `${user.firstName} ${user.lastName}` : user?.email || '',
@@ -47,7 +55,7 @@ const HelpSupportScreen = ({ navigation }) => {
     if (messageSuccess) {
       Alert.alert(
         'Message Sent!',
-        'Thank you for contacting us. Our support team will get back to you within 24-48 hours.',
+        `Thank you for contacting ${companyName}. Our support team will get back to you within 24-48 hours.`,
         [
           {
             text: 'OK',
@@ -59,7 +67,7 @@ const HelpSupportScreen = ({ navigation }) => {
         ]
       );
     }
-  }, [messageSuccess, dispatch, navigation]);
+  }, [messageSuccess, dispatch, navigation, companyName]);
 
   // Handle error message
   useEffect(() => {
@@ -103,16 +111,18 @@ const HelpSupportScreen = ({ navigation }) => {
       await dispatch(sendMessage(formData)).unwrap();
     } catch (error) {
       console.error('Send message error:', error);
-      Alert.alert('Error', 'Failed to send message. Please try again.');
+      Alert.alert('Error', error);
     }
   };
 
   const handleCallSupport = () => {
-    Linking.openURL('tel:+18005551234');
+    // Remove any non-digit characters from phone number for dialing
+    const phoneNumber = companyPhone.replace(/\D/g, '');
+    Linking.openURL(`tel:${phoneNumber}`);
   };
 
   const handleEmailSupport = () => {
-    Linking.openURL('mailto:support@darcollection.com');
+    Linking.openURL(`mailto:${companyEmail}`);
   };
 
   const faqItems = [
@@ -122,11 +132,15 @@ const HelpSupportScreen = ({ navigation }) => {
     },
     {
       question: 'What is your return policy?',
-      answer: 'We offer a 30-day return policy for unused items in original packaging. Contact support to initiate a return.',
+      answer: company?.policy?.returnPolicy 
+        ? company.policy.returnPolicy.split('\n')[0] 
+        : 'We offer a 30-day return policy for unused items in original packaging. Contact support to initiate a return.',
     },
     {
       question: 'How long does shipping take?',
-      answer: 'Standard shipping takes 3-5 business days. Express shipping takes 1-2 business days.',
+      answer: company?.policy?.shippingPolicy
+        ? company.policy.shippingPolicy.split('\n').find(line => line.includes('Processing') || line.includes('business days')) || 'Standard shipping takes 3-5 business days. Express shipping takes 1-2 business days.'
+        : 'Standard shipping takes 3-5 business days. Express shipping takes 1-2 business days.',
     },
     {
       question: 'How do I cancel my order?',
@@ -138,6 +152,15 @@ const HelpSupportScreen = ({ navigation }) => {
 
   const toggleFaq = (index) => {
     setExpandedFaq(expandedFaq === index ? null : index);
+  };
+
+  // Format business hours from company data
+  const getBusinessHours = () => {
+    if (company?.businessHours) {
+      const hours = company.businessHours;
+      return `${hours.monday || '9:00 AM - 6:00 PM'} (Mon-Fri)`;
+    }
+    return 'Mon-Fri, 9AM - 6PM EST';
   };
 
   return (
@@ -157,8 +180,8 @@ const HelpSupportScreen = ({ navigation }) => {
               <Icon name="call-outline" size={28} color={colors.primary} />
             </View>
             <Text style={styles.contactTitle}>Call Us</Text>
-            <Text style={styles.contactNumber}>+1 (800) 555-1234</Text>
-            <Text style={styles.contactHours}>Mon-Fri, 9AM - 6PM EST</Text>
+            <Text style={styles.contactNumber}>{companyPhone}</Text>
+            <Text style={styles.contactHours}>{getBusinessHours()}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.contactCard} onPress={handleEmailSupport}>
@@ -166,7 +189,7 @@ const HelpSupportScreen = ({ navigation }) => {
               <Icon name="mail-outline" size={28} color={colors.primary} />
             </View>
             <Text style={styles.contactTitle}>Email Us</Text>
-            <Text style={styles.contactEmail}>support@darcollection.com</Text>
+            <Text style={styles.contactEmail}>{companyEmail}</Text>
             <Text style={styles.contactHours}>Response within 24h</Text>
           </TouchableOpacity>
         </View>
@@ -287,7 +310,5 @@ const HelpSupportScreen = ({ navigation }) => {
     </KeyboardAvoidingView>
   );
 };
-
-
 
 export default HelpSupportScreen;

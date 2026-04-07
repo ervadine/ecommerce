@@ -67,10 +67,9 @@ const handleAsyncError = (error) => {
   }
 };
 
-// Create Payment Intent Thunk (Public - Checkout)
 export const createPaymentIntent = createAsyncThunk(
   'orders/createPaymentIntent',
-  async ({ orderData, paymentMethod = 'stripe' }, { rejectWithValue }) => {
+  async ({ orderData, paymentMethod = 'stripe', options = {} }, { rejectWithValue }) => {
     try {
       console.log('🔄 Creating payment intent with:', { 
         orderData: {
@@ -78,15 +77,21 @@ export const createPaymentIntent = createAsyncThunk(
           itemsCount: orderData?.items?.length,
           hasShippingAddress: !!orderData?.shippingAddress
         },
-        paymentMethod 
+        paymentMethod,
+        options: {
+          useSavedCard: options?.useSavedCard,
+          hasSavedPaymentMethodId: !!options?.savedPaymentMethodId
+        }
       });
       
-      const response = await OrderService.createPaymentIntent(orderData, paymentMethod);
+      // Pass options to the service
+      const response = await OrderService.createPaymentIntent(orderData, paymentMethod, options);
       
       console.log('✅ Payment intent service response:', {
         success: response?.success,
-        hasClientSecret: !!response?.paymentData?.clientSecret,
-        paymentIntentId: response?.paymentData?.paymentIntentId
+        hasClientSecret: !!response?.clientSecret || !!response?.paymentData?.clientSecret,
+        paymentIntentId: response?.paymentIntentId || response?.paymentData?.paymentIntentId,
+        status: response?.status
       });
       
       if (!response) {
@@ -99,22 +104,40 @@ export const createPaymentIntent = createAsyncThunk(
         throw new Error(response.error || response.message || 'Payment intent creation failed');
       }
       
-      const clientSecret = response?.paymentData?.clientSecret;
-      const paymentIntentId = response?.paymentData?.paymentIntentId;
+      // Get client secret from multiple possible locations
+      const clientSecret = response.clientSecret || 
+                          response.paymentData?.clientSecret || 
+                          response.paymentIntent?.clientSecret;
       
-      if (!clientSecret) {
-        console.log('❌ No clientSecret in response:', response);
+      const paymentIntentId = response.paymentIntentId || 
+                            response.paymentData?.paymentIntentId || 
+                            response.paymentIntent?.id;
+      
+      // For saved cards, client secret might not be required
+      if (!clientSecret && !options.useSavedCard) {
+        console.log('❌ No clientSecret in response for new card:', response);
         throw new Error('Payment intent created but no client secret received');
       }
       
-      console.log('🎉 Payment intent created successfully');
+      if (!paymentIntentId) {
+        console.log('❌ No paymentIntentId in response:', response);
+        throw new Error('Payment intent created but no ID received');
+      }
+      
+      console.log('🎉 Payment intent created successfully:', {
+        paymentIntentId,
+        hasClientSecret: !!clientSecret,
+        useSavedCard: options.useSavedCard
+      });
       
       return {
         clientSecret: clientSecret,
         paymentIntentId: paymentIntentId,
-        amount: response.paymentData?.amount || orderData?.total * 100,
-        currency: response.paymentData?.currency || 'usd',
-        paymentData: response.paymentData
+        amount: response.paymentData?.amount || response.amount || orderData?.total * 100,
+        currency: response.paymentData?.currency || response.currency || 'usd',
+        status: response.status || response.paymentIntent?.status || 'requires_payment_method',
+        paymentData: response.paymentData,
+        useSavedCard: options.useSavedCard
       };
       
     } catch (error) {
@@ -125,16 +148,30 @@ export const createPaymentIntent = createAsyncThunk(
 );
 
 // Create Order (Public)
+
+// In orderSlice.js 
 export const createOrder = createAsyncThunk(
   'orders/createOrder',
   async (orderData, { rejectWithValue }) => {
     try {
       const response = await OrderService.createOrder(orderData);
-      return response;
+      
+      console.log('📦 createOrder thunk - response from service:', response);
+      
+      // response should already be response.data from OrderService
+      // Make sure it has the expected structure
+      if (!response || !response.success) {
+        console.error('❌ Invalid response structure:', response);
+        throw new Error(response?.message || 'Order creation failed');
+      }
+      
+      return response; // This becomes action.payload in the reducer
+      
     } catch (error) {
-      return rejectWithValue(handleAsyncError(error));
+      console.error('❌ createOrder thunk error:', error);
+      return rejectWithValue(error.message || 'Order creation failed');
     }
-  }
+  } 
 );
 
 // Confirm Payment (Public)
@@ -258,6 +295,8 @@ export const handlePaymentFailure = createAsyncThunk(
   }
 );
 
+
+
 // Initial State with all properties defined
 const initialState = {
   orders: [],
@@ -360,28 +399,24 @@ const orderSlice = createSlice({
       })
       
       // Create Order
-      .addCase(createOrder.pending, (state) => {
-        state.creating = true;
-        state.error = null;
-        state.success = false;
-        state.lastUpdated = null;
-      })
       .addCase(createOrder.fulfilled, (state, action) => {
-        state.creating = false;
-        state.currentOrder = action.payload?.order;
-        state.success = true;
-        state.lastUpdated = Date.now();
-        state.paymentIntent = null;
-        
-        OrderService.invalidateCache('orders_');
-        
-        const exists = state.orders.find(order => order?._id === action.payload?._id);
-        if (!exists) {
-          state.orders.unshift(action.payload?.order);
-          state.pagination.total += 1;
-          state.pagination.pages = Math.ceil(state.pagination.total / state.pagination.limit);
-        }
-      })
+  state.creating = false;
+  state.success = true;
+  state.lastUpdated = Date.now();
+  state.paymentIntent = null;
+  
+  // Get the order from the response
+  const newOrder = action.payload?.order;
+  state.currentOrder = newOrder;
+  
+  // Fix: Check existence using the nested order object
+  const exists = state.orders.find(order => order?._id === newOrder?._id);
+  if (!exists && newOrder) {
+    state.orders.unshift(newOrder);
+    state.pagination.total += 1;
+    state.pagination.pages = Math.ceil(state.pagination.total / state.pagination.limit);
+  }
+})
       .addCase(createOrder.rejected, (state, action) => {
         state.creating = false;
         state.error = action.payload;

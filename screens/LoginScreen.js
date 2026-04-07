@@ -78,7 +78,7 @@ const LoginScreen = ({ navigation }) => {
       console.log('Login error:', error);
     }
   };
-
+ 
   const handleForgotPassword = () => {
     Alert.alert(
       'Forgot Password',
@@ -94,6 +94,10 @@ const LoginScreen = ({ navigation }) => {
         },
       ]
     );
+  };
+
+  const handleRegister = () => {
+    navigation.navigate('Register');
   };
 
   return (
@@ -168,6 +172,14 @@ const LoginScreen = ({ navigation }) => {
               <Text style={styles.loginButtonText}>Login</Text>
             )}
           </TouchableOpacity>
+
+          {/* Register Button */}
+          <View style={styles.registerContainer}>
+            <Text style={styles.registerText}>Don't have an account? </Text>
+            <TouchableOpacity onPress={handleRegister}>
+              <Text style={styles.registerLink}>Register</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -253,6 +265,21 @@ const styles = StyleSheet.create({
   loginButtonText: {
     color: colors.white,
     fontSize: 16,
+    fontWeight: 'bold',
+  },
+  registerContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  registerText: {
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  registerLink: {
+    fontSize: 14,
+    color: colors.primary,
     fontWeight: 'bold',
   },
 });

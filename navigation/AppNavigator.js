@@ -1,10 +1,19 @@
-// navigation/AppNavigator.js (Updated - Add Wishlist to Profile Stack)
-import React from 'react';
+// navigation/AppNavigator.js
+
+import React, { useEffect, useState } from 'react';
+import {
+  TouchableOpacity,
+  Text,
+  View,
+  ActivityIndicator,
+} from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import Icon from 'react-native-vector-icons/Ionicons';
-import { TouchableOpacity, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+// Screens
 import HomeScreen from '../screens/HomeScreen';
 import ProductListScreen from '../screens/ProductListScreen';
 import ProductDetailScreen from '../screens/ProductDetailScreen';
@@ -24,337 +33,253 @@ import AddEditAddressScreen from '../screens/AddEditAddressScreen';
 import PaymentMethodsScreen from '../screens/PaymentMethodsScreen';
 import AddPaymentMethodScreen from '../screens/AddPaymentMethodScreen';
 import SettingsScreen from '../screens/SettingsScreen';
-import WishlistScreen from '../screens/WishlistScreen'; // Import WishlistScreen
+import WishlistScreen from '../screens/WishlistScreen';
 import ChangePasswordScreen from '../screens/ChangePassswordScreen';
-import { colors } from '../constants/colors';
-import { selectIsAuthenticated } from '../store/redux/authSlice';
-import { selectCartItemCount } from '../store/redux/cartSlice';
 import CancelOrderScreen from '../screens/CancelOrderScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
+import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
+import TermsOfServiceScreen from '../screens/TermsOfServiceScreen';
+
+// Redux
+import {
+  selectIsAuthenticated,
+  checkAuthStatus,
+} from '../store/redux/authSlice';
+import { selectCartItemCount } from '../store/redux/cartSlice';
+
+// Styles
+import { colors } from '../constants/colors';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-const CartButton = ({ navigation }) => {
-  const cartItemCount = useSelector(selectCartItemCount);
-  
-  return (
-    <TouchableOpacity
-      onPress={() => navigation.navigate('CartTab')}
-      style={{ marginRight: 15, padding: 5 }}
-    >
-      <View>
-        <Icon name="cart-outline" size={24} color={colors.textPrimary} />
-        {cartItemCount > 0 && (
-          <View style={{
-            position: 'absolute',
-            top: -6,
-            right: -5,
-            backgroundColor: colors.primary,
-            borderRadius: 12,
-            minWidth: 20,
-            height: 20,
-            paddingHorizontal: 5,
-            justifyContent: 'center',
-            alignItems: 'center',
-            borderWidth: 1.5,
-            borderColor: colors.white,
-            elevation: 2,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 1 },
-            shadowOpacity: 0.2,
-            shadowRadius: 1,
-          }}>
-            <Text style={{ 
-              color: colors.white, 
-              fontSize: 11, 
-              fontWeight: 'bold',
-              lineHeight: 14,
-              textAlign: 'center',
-            }}>
-              {cartItemCount > 99 ? '99+' : cartItemCount}
-            </Text>
-          </View>
-        )}
-      </View>
-    </TouchableOpacity>
-  );
-};
+//////////////////////////////
+// Header Options
+//////////////////////////////
+const getHeaderOptions = (title) => ({
+  title,
+  headerStyle: {
+    backgroundColor: colors.white,
+  },
+  headerTitleStyle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  headerBackVisible: true,
+  headerBackTitleVisible: false,
+  headerBackImage: () => (
+    <Icon name="arrow-back" size={24} color={colors.textPrimary} style={{ marginLeft: 10 }} />
+  ),
+});
 
-// Auth Stack (for non-authenticated users)
-const AuthStack = () => {
-  return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Login" component={LoginScreen} />
-      <Stack.Screen name="Register" component={RegisterScreen} />
-    </Stack.Navigator>
-  );
-};
-
+//////////////////////////////
 // Home Stack
-const HomeStack = () => {
-  return (
-    <Stack.Navigator>
-      <Stack.Screen 
-        name="HomeMain" 
-        component={HomeScreen} 
-        options={({ navigation }) => ({
-          title: 'Dar Collection',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="ProductList" 
-        component={ProductListScreen}
-        options={({ navigation }) => ({
-          title: 'Products',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="ProductDetail" 
-        component={ProductDetailScreen}
-        options={({ navigation }) => ({
-          title: 'Product Details',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-        getId={({ params }) => params?.productId}
-      />
-    </Stack.Navigator>
-  );
-};
+//////////////////////////////
+const HomeStack = () => (
+  <Stack.Navigator>
+    <Stack.Screen name="HomeMain" component={HomeScreen} options={{ headerTitle: '' }} />
+    <Stack.Screen name="ProductList" component={ProductListScreen} options={getHeaderOptions('Products')} />
+    <Stack.Screen
+      name="ProductDetail"
+      component={ProductDetailScreen}
+      options={getHeaderOptions('Product Details')}
+      getId={({ params }) => params?.productId}
+    />
+  </Stack.Navigator>
+);
 
+//////////////////////////////
 // Categories Stack
-const CategoriesStack = () => {
-  return (
-    <Stack.Navigator>
-      <Stack.Screen 
-        name="CategoriesMain" 
-        component={CategoriesScreen} 
-        options={({ navigation }) => ({
-          title: 'Categories',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="ProductList" 
-        component={ProductListScreen}
-        options={({ navigation }) => ({
-          title: 'Products',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="ProductDetail" 
-        component={ProductDetailScreen}
-        options={({ navigation }) => ({
-          title: 'Product Details',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-        getId={({ params }) => params?.productId}
-      />
-    </Stack.Navigator>
-  );
-};
+//////////////////////////////
+const CategoriesStack = () => (
+  <Stack.Navigator>
+    <Stack.Screen name="CategoriesMain" component={CategoriesScreen} options={getHeaderOptions('Categories')} />
+    <Stack.Screen name="ProductList" component={ProductListScreen} options={getHeaderOptions('Products')} />
+    <Stack.Screen
+      name="ProductDetail"
+      component={ProductDetailScreen}
+      options={getHeaderOptions('Product Details')}
+      getId={({ params }) => params?.productId}
+    />
+  </Stack.Navigator>
+);
 
+//////////////////////////////
 // Cart Stack
-const CartStack = () => {
-  return (
-    <Stack.Navigator>
-      <Stack.Screen 
-        name="CartMain" 
-        component={CartScreen} 
-        options={({ navigation }) => ({
-          title: 'Shopping Cart',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="Checkout" 
-        component={CheckoutScreen}
-        options={{ title: 'Checkout' }}
-      />
-      <Stack.Screen 
-        name="OrderConfirmation" 
-        component={OrderConfirmationScreen}
-        options={{ title: 'Order Confirmation', headerLeft: null }}
-      />
-      <Stack.Screen 
-        name="ProductDetail" 
-        component={ProductDetailScreen}
-        options={({ navigation }) => ({
-          title: 'Product Details',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-        getId={({ params }) => params?.productId}
-      />
-    </Stack.Navigator>
-  );
-};
+//////////////////////////////
+const CartStack = () => (
+  <Stack.Navigator>
+    <Stack.Screen name="CartMain" component={CartScreen} options={getHeaderOptions('Shopping Cart')} />
+    <Stack.Screen name="Checkout" component={CheckoutScreen} options={getHeaderOptions('Checkout')} />
+    <Stack.Screen
+      name="OrderConfirmation"
+      component={OrderConfirmationScreen}
+      options={{ ...getHeaderOptions('Order Confirmation'), headerLeft: null }}
+    />
+    <Stack.Screen
+      name="ProductDetail"
+      component={ProductDetailScreen}
+      options={getHeaderOptions('Product Details')}
+      getId={({ params }) => params?.productId}
+    />
+  </Stack.Navigator>
+);
 
-// Profile Stack (with authentication check)
+//////////////////////////////
+// Profile Screens
+//////////////////////////////
+const ProfileScreens = () => (
+  <Stack.Navigator>
+    <Stack.Screen name="ProfileMain" component={ProfileScreen} options={getHeaderOptions('My Profile')} />
+    <Stack.Screen name="EditProfile" component={EditProfileScreen} options={getHeaderOptions('Edit Profile')} />
+    <Stack.Screen name="Wishlist" component={WishlistScreen} options={getHeaderOptions('My Wishlist')} />
+    <Stack.Screen name="Orders" component={OrdersScreen} options={getHeaderOptions('My Orders')} />
+    <Stack.Screen name="OrderDetail" component={OrderDetailScreen} options={getHeaderOptions('Order Details')} />
+    <Stack.Screen name="TrackOrder" component={TrackOrderScreen} options={getHeaderOptions('Track Order')} />
+    <Stack.Screen name="Addresses" component={AddressScreen} options={getHeaderOptions('My Addresses')} />
+    <Stack.Screen
+      name="AddEditAddress"
+      component={AddEditAddressScreen}
+      options={({ route }) => ({
+        ...getHeaderOptions(route.params?.address ? 'Edit Address' : 'Add Address'),
+      })}
+    />
+    <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} options={getHeaderOptions('Payment Methods')} />
+    <Stack.Screen name="AddPaymentMethod" component={AddPaymentMethodScreen} options={getHeaderOptions('Add Payment Method')} />
+    <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={getHeaderOptions('Change Password')} />
+    <Stack.Screen name="Support" component={HelpSupportScreen} options={getHeaderOptions('Help & Support')} />
+    <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ headerShown: false }} />
+    <Stack.Screen name="TermsOfService" component={TermsOfServiceScreen} options={{ headerShown: false }} />
+    <Stack.Screen name="CancelOrder" component={CancelOrderScreen} options={getHeaderOptions('Cancel Order')} />
+    <Stack.Screen name="Settings" component={SettingsScreen} options={getHeaderOptions('Settings')} />
+  </Stack.Navigator>
+);
+
+//////////////////////////////
+// Profile Stack (Auth)
+//////////////////////////////
 const ProfileStack = () => {
   const isAuthenticated = useSelector(selectIsAuthenticated);
 
-  if (!isAuthenticated) {
-    return <AuthStack />;
-  }
-
   return (
-    <Stack.Navigator>
-      <Stack.Screen 
-        name="ProfileMain" 
-        component={ProfileScreen} 
-        options={({ navigation }) => ({
-          title: 'My Profile',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="EditProfile" 
-        component={EditProfileScreen}
-        options={{ title: 'Edit Profile' }}
-      />
-      <Stack.Screen 
-        name="Wishlist" 
-        component={WishlistScreen}
-        options={({ navigation }) => ({
-          title: 'My Wishlist',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="Orders" 
-        component={OrdersScreen}
-        options={({ navigation }) => ({
-          title: 'My Orders',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="OrderDetail" 
-        component={OrderDetailScreen}
-        options={({ navigation }) => ({
-          title: 'Order Details',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="TrackOrder" 
-        component={TrackOrderScreen}
-        options={({ navigation }) => ({
-          title: 'Track Order',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="Addresses" 
-        component={AddressScreen}
-        options={({ navigation }) => ({
-          title: 'My Addresses',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="AddEditAddress" 
-        component={AddEditAddressScreen}
-        options={({ route }) => ({ 
-          title: route.params?.address ? 'Edit Address' : 'Add Address' 
-        })}
-      />
-      <Stack.Screen 
-        name="PaymentMethods" 
-        component={PaymentMethodsScreen}
-        options={({ navigation }) => ({
-          title: 'Payment Methods',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="AddPaymentMethod" 
-        component={AddPaymentMethodScreen}
-        options={{ title: 'Add Payment Method' }}
-      />
-      <Stack.Screen 
-  name="ChangePassword" 
-  component={ChangePasswordScreen}
-  options={{ title: 'Change Password' }}
-/>
-<Stack.Screen 
-  name="Support" 
-  component={HelpSupportScreen}
-  options={{ title: 'Help & Support' }}
-/>
-<Stack.Screen 
-  name="CancelOrder" 
-  component={CancelOrderScreen}
-  options={{ title: 'Cancel Order' }}
-/>
-      <Stack.Screen 
-        name="Settings" 
-        component={SettingsScreen}
-        options={({ navigation }) => ({
-          title: 'Settings',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-      />
-      <Stack.Screen 
-        name="ProductDetail" 
-        component={ProductDetailScreen}
-        options={({ navigation }) => ({
-          title: 'Product Details',
-          headerRight: () => <CartButton navigation={navigation} />,
-        })}
-        getId={({ params }) => params?.productId}
-      />
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {!isAuthenticated ? (
+        <>
+          <Stack.Screen name="Login" component={LoginScreen} />
+          <Stack.Screen name="Register" component={RegisterScreen} />
+        </>
+      ) : (
+        <Stack.Screen name="ProfileScreens" component={ProfileScreens} />
+      )}
     </Stack.Navigator>
   );
 };
 
-// Main Tab Navigator (for authenticated users)
+//////////////////////////////
+// Main Tabs (Responsive)
+//////////////////////////////
 const MainTabNavigator = () => {
+  const cartItemCount = useSelector(selectCartItemCount);
+  const insets = useSafeAreaInsets();
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
           let iconName;
 
-          if (route.name === 'HomeTab') {
-            iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'CategoriesTab') {
-            iconName = focused ? 'grid' : 'grid-outline';
-          } else if (route.name === 'CartTab') {
-            iconName = focused ? 'cart' : 'cart-outline';
-          } else if (route.name === 'ProfileTab') {
-            iconName = focused ? 'person' : 'person-outline';
-          }
+          if (route.name === 'Home') iconName = focused ? 'home' : 'home-outline';
+          else if (route.name === 'Categories') iconName = focused ? 'grid' : 'grid-outline';
+          else if (route.name === 'Cart') iconName = focused ? 'cart' : 'cart-outline';
+          else if (route.name === 'Profile') iconName = focused ? 'person' : 'person-outline';
 
           return <Icon name={iconName} size={size} color={color} />;
         },
+
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.gray400,
         headerShown: false,
+
+        // ✅ Responsive Tab Bar
+        tabBarStyle: {
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom,
+          paddingTop: 5,
+          backgroundColor: colors.white,
+          borderTopWidth: 1,
+          borderTopColor: colors.gray100,
+        },
+
+        tabBarItemStyle: {
+          justifyContent: 'center',
+          alignItems: 'center',
+        },
       })}
     >
-      <Tab.Screen name="HomeTab" component={HomeStack} />
-      <Tab.Screen name="CategoriesTab" component={CategoriesStack} />
-      <Tab.Screen name="CartTab" component={CartStack} />
-      <Tab.Screen name="ProfileTab" component={ProfileStack} />
+      <Tab.Screen name="Home" component={HomeStack} />
+
+      <Tab.Screen name="Categories" component={CategoriesStack} />
+
+      <Tab.Screen
+        name="Cart"
+        component={CartStack}
+        options={{
+          tabBarBadge:
+            cartItemCount > 0
+              ? cartItemCount > 99
+                ? '99+'
+                : cartItemCount
+              : 0,
+
+          tabBarBadgeStyle: {
+            backgroundColor: colors.primary,
+            color: colors.white,
+            fontSize: 11,
+            fontWeight: 'bold',
+            minWidth: 20,
+            height: 20,
+            borderRadius: 10,
+            marginTop: -insets.bottom / 6,
+          },
+        }}
+      />
+
+      <Tab.Screen name="Profile" component={ProfileStack} />
     </Tab.Navigator>
   );
 };
 
-// Root Navigator - handles authentication flow
+//////////////////////////////
+// Auth Loading
+//////////////////////////////
+const AuthLoadingScreen = () => (
+  <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.white }}>
+    <ActivityIndicator size="large" color={colors.primary} />
+    <Text style={{ marginTop: 20 }}>Loading...</Text>
+  </View>
+);
+
+//////////////////////////////
+// Root Navigator
+//////////////////////////////
 const AppNavigator = () => {
-  const isAuthenticated = useSelector(selectIsAuthenticated);
+  const dispatch = useDispatch();
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+
+  useEffect(() => {
+    const checkAuth = async () => {
+      await dispatch(checkAuthStatus());
+      setIsCheckingAuth(false);
+    };
+    checkAuth();
+  }, [dispatch]);
+
+  if (isCheckingAuth) return <AuthLoadingScreen />;
 
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
-      {isAuthenticated ? (
-        <Stack.Screen name="MainApp" component={MainTabNavigator} />
-      ) : (
-        <Stack.Screen name="Auth" component={AuthStack} />
-      )}
+      <Stack.Screen name="MainApp" component={MainTabNavigator} />
     </Stack.Navigator>
   );
 };

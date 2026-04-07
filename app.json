@@ -14,7 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.darcollection"
+      "bundleIdentifier": "com.darcollection",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -36,9 +39,18 @@
         }
       ]
     ],
+    "updates": {
+      "url": "https://u.expo.dev/828729e8-42ed-47a3-9cae-f0e86d755345",
+      "enabled": true,
+      "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "ON_LOAD"
+    },
+    "runtimeVersion": "1.0.0",
     "extra": {
+      "apiUrl": "http://10.0.0.38:8280/api/v1",
+      "stripePublicKey": "pk_test_51SeG8aR73LURV6aZocBXIE5osd9IXJ6ufiemXH6VDoJvT5kMgmHZTmgsrxvoLK9V6B0IqbwuxB9s1AEFYwYcBYpu00yO2w4K8A",
       "eas": {
-        "projectId": "cab71479-835c-410e-ac23-5384f9853463"
+        "projectId": "828729e8-42ed-47a3-9cae-f0e86d755345"
       }
     }
   }

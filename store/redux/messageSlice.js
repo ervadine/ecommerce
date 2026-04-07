@@ -24,7 +24,7 @@ const handleAsyncError = (error) => {
     return "Network error. Please check your internet connection.";
   }
 
-  return "An unknown error occurred";
+ return error?.error?.message;
 };
 
 // Public/User-facing Async Thunks
@@ -87,7 +87,8 @@ const messageSlice = createSlice({
     },
     resetFilters: (state) => {
       state.filters = initialState.filters;
-    }
+    },
+    clearMessageState:(state, action)=> initialState,
   },
   extraReducers: (builder) => {
     builder
@@ -181,7 +182,8 @@ export const {
   resetMessages,
   setCurrentMessage,
   updateFilters,
-  resetFilters
+  resetFilters,
+  clearMessageState
 } = messageSlice.actions;
 
 export default messageSlice.reducer;

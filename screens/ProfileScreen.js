@@ -11,7 +11,7 @@ import {
 import { useDispatch, useSelector } from 'react-redux';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { colors } from '../constants/colors';
-import { 
+import {  
   logoutUser, 
   selectUser, 
   selectIsAuthenticated,
@@ -21,6 +21,7 @@ import { selectOrders, fetchOrders } from '../store/redux/orderSlice';
 import { selectCartItemCount, fetchCart } from '../store/redux/cartSlice';
 import styles from '../styles/profileStyles';
 import { useEffect } from 'react';
+import { resetAllSlices } from '../store/redux/resetActions';
 const ProfileScreen = ({ navigation }) => {
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
@@ -108,7 +109,7 @@ const menuItems = [
     icon: 'cart-outline',
     title: 'Cart',
     subtitle: `${cartItemCount} items in cart`,
-    screen: 'CartTab',
+    screen: 'Cart',
   },
   {
     icon: 'help-circle-outline',
@@ -135,9 +136,10 @@ const menuItems = [
           style: 'destructive',
           onPress: async () => {
             await dispatch(logoutUser()).unwrap();
+            dispatch(resetAllSlices())
             navigation.reset({
               index: 0,
-              routes: [{ name: 'Auth' }],
+              routes: [{ name: 'Home' }],
             });
           },
         },

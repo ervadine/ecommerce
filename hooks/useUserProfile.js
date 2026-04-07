@@ -9,17 +9,18 @@ import {
   updateProfile,
   changePassword,
   addToWishlist,
-  forgotPassword,
+  forgotPassword, 
   logoutUser,
   selectWishlist,
   // Add these new imports
   getPaymentCards,
   addPaymentCard,
-  updatePaymentCard,
+  updatePaymentCard, 
   deletePaymentCard,
   setDefaultPaymentCard,
   selectPaymentCards,
-  selectDefaultPaymentCard
+  selectDefaultPaymentCard,
+
 } from '../store/redux/authSlice';
 
 // Custom hook
@@ -30,7 +31,7 @@ export const useUserProfile = () => {
   const isLoading = useSelector(selectIsLoading);
   const error = useSelector(selectError);
   const wishlist = useSelector(selectWishlist);
-const paymentCards = useSelector(selectPaymentCards) || [];
+  const paymentCards = useSelector(selectPaymentCards) || [];
   const defaultPaymentCard = useSelector(selectDefaultPaymentCard);
 
   // Local state for editable profile data
@@ -115,7 +116,7 @@ const handleUpdateProfile = useCallback(async (updates) => {
     dispatch(addToWishlist(productId));
   }, [dispatch]);
 
-  const removeFromWishlist = useCallback((productId) => {
+  const removeFromWishlist = useCallback((productId) => { 
     // Note: You'll need to import and dispatch removeFromWishlist action
     // For now, this will only update local state
     setProfile(prev => ({
@@ -205,23 +206,28 @@ const handleUpdateProfile = useCallback(async (updates) => {
 
   // Add a new payment card
   const addPaymentCardHandler = useCallback(async (cardData) => {
-    try {
-      const result = await dispatch(addPaymentCard(cardData)).unwrap();
-      
-      // Update local profile state
-      if (result?.data?.card) {
-        setProfile(prev => ({
-          ...prev,
-          paymentCards: [...(prev.paymentCards || []), result.data.card]
-        }));
-      }
-      
-      return result;
-    } catch (error) {
-      console.error('Failed to add payment card:', error);
-      throw error;
+  try {
+    // Log what's being sent
+    console.log('Sending to addPaymentCard:', cardData);
+    
+    const result = await dispatch(addPaymentCard(cardData)).unwrap();
+    
+    console.log('Add payment card result:', result);
+    
+    // Update local profile state
+    if (result?.data?.card) {
+      setProfile(prev => ({
+        ...prev,
+        paymentCards: [...(prev.paymentCards || []), result.data.card]
+      }));
     }
-  }, [dispatch]);
+    
+    return result;
+  } catch (error) {
+    console.error('Failed to add payment card:', error);
+    throw error;
+  }
+}, [dispatch]);
 
   // Update an existing payment card
   const updatePaymentCardHandler = useCallback(async (cardId, updateData) => {
@@ -351,7 +357,7 @@ const handleUpdateProfile = useCallback(async (updates) => {
     setIsEditing,
     
     // Profile methods
-    updateProfile: handleUpdateProfile,
+    updateProfile: handleUpdateProfile, 
     updateAvatar,
     
     // Address methods

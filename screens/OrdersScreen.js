@@ -152,7 +152,7 @@ const OrdersScreen = ({ navigation }) => {
       </Text>
       <TouchableOpacity
         style={styles.shopButton}
-        onPress={() => navigation.navigate('HomeTab')}
+        onPress={() => navigation.navigate('Home')}
       >
         <Text style={styles.shopButtonText}>Start Shopping</Text>
       </TouchableOpacity>

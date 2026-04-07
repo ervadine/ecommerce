@@ -43,7 +43,7 @@ export const fetchTaxRate = createAsyncThunk(
   'company/fetchTaxRate',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await CompanyService.getTaxRate();
+      const response = await CompanyService.getTaxRate(); 
       return response;
     } catch (error) {
       return rejectWithValue(handleAsyncError(error));

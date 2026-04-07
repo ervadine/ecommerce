@@ -10,7 +10,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   heroBanner: {
-    height: 200,
+    height: 220,
     position: 'relative',
   },
   heroImage: {

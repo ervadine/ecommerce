@@ -1,9 +1,8 @@
-// screens/WishlistScreen.js (Updated)
+// screens/WishlistScreen.js (Complete working version)
 import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   FlatList,
   Image,
   TouchableOpacity,
@@ -12,25 +11,203 @@ import {
   RefreshControl,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Ionicons';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import { colors } from '../constants/colors';
 import { useUserProfile } from '../hooks/useUserProfile';
-import { removeFromWishlist } from '../store/redux/authSlice';
+import { removeFromWishlist } from '../store/redux/authSlice'; 
 import { addToCart, fetchCart } from '../store/redux/cartSlice';
 import styles from '../styles/wishListStyles';
-
+import {getProfile} from '../store/redux/authSlice'
+import { useEffect } from 'react';
 const WishlistScreen = ({ navigation }) => {
   const dispatch = useDispatch();
   const { 
     wishlist, 
     isLoading, 
-    isAuthenticated 
+    isAuthenticated,
+    fetchPaymentCards 
   } = useUserProfile();
+
+
+  useEffect(()=>{
+   if(wishlist){
+     dispatch(getProfile())
+   }
+  },[dispatch,wishlist.length])
   
   const [refreshing, setRefreshing] = useState(false);
   const [selectedItems, setSelectedItems] = useState([]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [addingToCart, setAddingToCart] = useState({});
+
+  // Check if product is in stock (any size/color combination available)
+  const isProductInStock = useCallback((product) => {
+    // Check colorsWithPrice array (from your data structure)
+    if (product.colorsWithPrice && product.colorsWithPrice.length > 0) {
+      const hasAnyInStock = product.colorsWithPrice.some(color => {
+        if (color.quantityConfig?.quantities && color.quantityConfig.quantities.length > 0) {
+          return color.quantityConfig.quantities.some(sizeConfig => 
+            sizeConfig.inStock === true && sizeConfig.quantity > 0
+          );
+        }
+        return color.inStock === true;
+      });
+      return hasAnyInStock;
+    }
+    
+    // Check colors.availableColors array
+    if (product.colors?.availableColors && product.colors.availableColors.length > 0) {
+      const hasAnyInStock = product.colors.availableColors.some(color => {
+        if (color.quantityConfig?.quantities && color.quantityConfig.quantities.length > 0) {
+          return color.quantityConfig.quantities.some(sizeConfig => 
+            sizeConfig.inStock === true && sizeConfig.quantity > 0
+          );
+        }
+        return color.inStock === true;
+      });
+      return hasAnyInStock;
+    }
+    
+    // Check variants array
+    if (product.variants && product.variants.length > 0) {
+      return product.variants.some(variant => variant.quantity > 0);
+    }
+    
+    // Fallback to inStock flag
+    return product.inStock === true;
+  }, []);
+
+  // Get product image (extract from the correct structure)
+  const getProductImage = useCallback((product) => {
+    // Check colorsWithPrice array first
+    if (product.colorsWithPrice && product.colorsWithPrice.length > 0) {
+      const colorWithImage = product.colorsWithPrice.find(c => c.images && c.images.length > 0);
+      if (colorWithImage && colorWithImage.images[0]) {
+        return colorWithImage.images[0].url;
+      }
+    }
+    
+    // Check colors.availableColors
+    if (product.colors?.availableColors && product.colors.availableColors.length > 0) {
+      const colorWithImage = product.colors.availableColors.find(c => c.images && c.images.length > 0);
+      if (colorWithImage && colorWithImage.images[0]) {
+        return colorWithImage.images[0].url;
+      }
+    }
+    
+    // Fallback placeholder
+    return 'https://via.placeholder.com/150?text=No+Image';
+  }, []);
+
+  // Get product display price
+  const getProductPrice = useCallback((product) => {
+    // Check if displayPrice exists
+    if (product.displayPrice) return product.displayPrice;
+    
+    // Check priceRange
+    if (product.priceRange) {
+      if (product.priceRange.min === product.priceRange.max) {
+        return `$${product.priceRange.min.toFixed(2)}`;
+      }
+      return `$${product.priceRange.min.toFixed(2)} - $${product.priceRange.max.toFixed(2)}`;
+    }
+    
+    // Check colorsWithPrice for price
+    if (product.colorsWithPrice && product.colorsWithPrice.length > 0) {
+      const firstColor = product.colorsWithPrice[0];
+      if (firstColor.price) {
+        return `$${firstColor.price.toFixed(2)}`;
+      }
+    }
+    
+    return 'Price not available';
+  }, []);
+
+  // Get product discount
+  const getProductDiscount = useCallback((product) => {
+    if (product.discountPercentage > 0) return product.discountPercentage;
+    
+    // Check colorsWithPrice for discount
+    if (product.colorsWithPrice && product.colorsWithPrice.length > 0) {
+      const firstColor = product.colorsWithPrice[0];
+      if (firstColor.discountPercentage > 0) return firstColor.discountPercentage;
+    }
+    
+    return 0;
+  }, []);
+
+  // Get the first available variant for adding to cart
+  const getFirstAvailableVariant = useCallback((product) => {
+    let selectedColor = null;
+    let selectedSize = null;
+    let selectedVariant = null;
+    let price = 0;
+    let productImage = null;
+    
+    // Check colorsWithPrice array
+    if (product.colorsWithPrice && product.colorsWithPrice.length > 0) {
+      for (const color of product.colorsWithPrice) {
+        if (color.quantityConfig?.quantities && color.quantityConfig.quantities.length > 0) {
+          const inStockSize = color.quantityConfig.quantities.find(
+            sizeConfig => sizeConfig.inStock === true && sizeConfig.quantity > 0
+          );
+          
+          if (inStockSize) {
+            selectedColor = {
+              name: color.name,
+              value: color.value,
+              hexCode: color.hexCode,
+              price: inStockSize.price || color.price
+            };
+            selectedSize = {
+              value: inStockSize.size?.value || inStockSize.size,
+              displayText: inStockSize.displayText
+            };
+            selectedVariant = inStockSize;
+            price = inStockSize.price || color.price;
+            
+            if (color.images && color.images.length > 0) {
+              productImage = color.images.find(img => img.isPrimary)?.url || color.images[0]?.url;
+            }
+            break;
+          }
+        }
+      }
+    }
+    
+    // If no color found, check colors.availableColors
+    if (!selectedColor && product.colors?.availableColors && product.colors.availableColors.length > 0) {
+      for (const color of product.colors.availableColors) {
+        if (color.quantityConfig?.quantities && color.quantityConfig.quantities.length > 0) {
+          const inStockSize = color.quantityConfig.quantities.find(
+            sizeConfig => sizeConfig.inStock === true && sizeConfig.quantity > 0
+          );
+          
+          if (inStockSize) {
+            selectedColor = {
+              name: color.name,
+              value: color.value,
+              hexCode: color.hexCode,
+              price: inStockSize.price || color.price
+            };
+            selectedSize = {
+              value: inStockSize.size?.value || inStockSize.size,
+              displayText: inStockSize.displayText
+            };
+            selectedVariant = inStockSize;
+            price = inStockSize.price || color.price;
+            
+            if (color.images && color.images.length > 0) {
+              productImage = color.images.find(img => img.isPrimary)?.url || color.images[0]?.url;
+            }
+            break;
+          }
+        }
+      }
+    }
+    
+    return { selectedColor, selectedSize, selectedVariant, price, productImage };
+  }, []);
 
   // Handle remove from wishlist
   const handleRemoveItem = useCallback(async (productId, productName) => {
@@ -55,77 +232,21 @@ const WishlistScreen = ({ navigation }) => {
     );
   }, [dispatch]);
 
-  // Handle add to cart - Following the pattern from ProductDetails
+  // Handle add to cart
   const handleAddToCart = useCallback(async (product) => {
-    // Prevent multiple clicks
     if (addingToCart[product._id]) return;
+    
+    if (!isProductInStock(product)) {
+      Alert.alert('Out of Stock', 'This product is currently out of stock.');
+      return;
+    }
     
     setAddingToCart(prev => ({ ...prev, [product._id]: true }));
     
     try {
-      // Get default selections from product data
-      let selectedColor = null;
-      let selectedSize = null;
-      let selectedVariant = null;
-      let price = product.priceRange?.min || 0;
+      const { selectedColor, selectedSize, selectedVariant, price, productImage } = 
+        getFirstAvailableVariant(product);
       
-      // Get available colors and sizes
-      const availableColors = product.colors?.availableColors || [];
-      const availableSizes = product.sizeConfig?.availableSizes || [];
-      
-      // Find first in-stock color
-      if (availableColors.length > 0) {
-        selectedColor = availableColors.find(c => {
-          // Check if this color has any in-stock variants
-          const variantsForColor = product.variants?.filter(v => 
-            v.color?.value === c.value && v.quantity > 0
-          );
-          return variantsForColor && variantsForColor.length > 0;
-        }) || availableColors[0];
-      }
-      
-      // Find first in-stock size for selected color
-      if (selectedColor && availableSizes.length > 0) {
-        selectedSize = availableSizes.find(s => {
-          // Check if this size has in-stock variant for selected color
-          const variantForSizeColor = product.variants?.find(v => 
-            v.color?.value === selectedColor.value && 
-            v.size?.value === s.value && 
-            v.quantity > 0
-          );
-          return variantForSizeColor;
-        }) || availableSizes[0];
-      }
-      
-      // Find the matching variant
-      if (selectedColor && selectedSize) {
-        selectedVariant = product.variants?.find(v => 
-          v.color?.value === selectedColor.value && 
-          v.size?.value === selectedSize.value
-        );
-        
-        // Get price from variant or color
-        if (selectedVariant) {
-          price = selectedVariant.price;
-        } else if (selectedColor.price) {
-          price = selectedColor.price;
-        }
-      } else if (selectedColor) {
-        // If only color selected (no sizes)
-        price = selectedColor.price || product.priceRange?.min || 0;
-      }
-      
-      // Get product image
-      let productImage = null;
-      if (selectedColor?.images && selectedColor.images.length > 0) {
-        productImage = selectedColor.images.find(img => img.isPrimary)?.url || selectedColor.images[0]?.url;
-      } else if (product.primaryImage?.url) {
-        productImage = product.primaryImage.url;
-      } else if (product.colorsWithPrices?.[0]?.images?.[0]?.url) {
-        productImage = product.colorsWithPrices[0].images[0].url;
-      }
-      
-      // Prepare cart data matching the ProductDetails format
       const cartData = {
         productId: product._id,
         productName: product.name,
@@ -140,17 +261,14 @@ const WishlistScreen = ({ navigation }) => {
           displayText: selectedSize.displayText || selectedSize.value
         } : null,
         quantity: 1,
-        price: price,
+        price: price || product.priceRange?.min || 0,
         comparePrice: selectedColor?.comparePrice || null,
         sku: selectedVariant?.sku || product.sku,
-        images: selectedColor?.images || product.images || [],
+        images: productImage ? [{ url: productImage }] : [],
         productData: product,
         variant: selectedVariant
       };
       
-      console.log('Adding to cart from wishlist:', cartData);
-      
-      // Dispatch add to cart action
       const result = await dispatch(addToCart(cartData)).unwrap();
       
       if (result?.success) {
@@ -159,28 +277,34 @@ const WishlistScreen = ({ navigation }) => {
           `${product.name} has been added to your cart.`,
           [
             { text: 'Continue Shopping', style: 'cancel' },
-            { text: 'View Cart', onPress: () => navigation.navigate('CartTab') }
+            { text: 'View Cart', onPress: () => navigation.navigate('Cart') }
           ]
         );
       } else {
         throw new Error(result?.message || 'Failed to add to cart');
       }
-      
     } catch (error) {
       console.error('Failed to add to cart:', error);
-      Alert.alert('Error', error.message || 'Failed to add item to cart. Please try again.');
+      Alert.alert('Error', error.message || 'Failed to add item to cart.');
     } finally {
       setAddingToCart(prev => ({ ...prev, [product._id]: false }));
     }
-  }, [dispatch, navigation, addingToCart]);
+  }, [dispatch, navigation, addingToCart, isProductInStock, getFirstAvailableVariant]);
 
   // Handle add all to cart
   const handleAddAllToCart = useCallback(async () => {
     if (wishlist.length === 0) return;
     
+    const inStockItems = wishlist.filter(item => isProductInStock(item));
+    
+    if (inStockItems.length === 0) {
+      Alert.alert('Out of Stock', 'No items in your wishlist are currently in stock.');
+      return;
+    }
+    
     Alert.alert(
       'Add All to Cart',
-      `Add ${wishlist.length} item(s) to your cart?`,
+      `Add ${inStockItems.length} in-stock item(s) to your cart?${inStockItems.length < wishlist.length ? ` (${wishlist.length - inStockItems.length} item(s) are out of stock)` : ''}`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -189,33 +313,10 @@ const WishlistScreen = ({ navigation }) => {
             let successCount = 0;
             let failCount = 0;
             
-            for (const product of wishlist) {
+            for (const product of inStockItems) {
               try {
-                // Get default selections
-                let selectedColor = null;
-                let selectedSize = null;
-                let selectedVariant = null;
-                let price = product.priceRange?.min || 0;
-                
-                const availableColors = product.colors?.availableColors || [];
-                const availableSizes = product.sizeConfig?.availableSizes || [];
-                
-                if (availableColors.length > 0) {
-                  selectedColor = availableColors[0];
-                }
-                if (selectedColor && availableSizes.length > 0) {
-                  selectedSize = availableSizes[0];
-                }
-                if (selectedColor && selectedSize) {
-                  selectedVariant = product.variants?.find(v => 
-                    v.color?.value === selectedColor.value && 
-                    v.size?.value === selectedSize.value
-                  );
-                  if (selectedVariant) price = selectedVariant.price;
-                  else if (selectedColor.price) price = selectedColor.price;
-                } else if (selectedColor?.price) {
-                  price = selectedColor.price;
-                }
+                const { selectedColor, selectedSize, selectedVariant, price } = 
+                  getFirstAvailableVariant(product);
                 
                 const cartData = {
                   productId: product._id,
@@ -231,8 +332,8 @@ const WishlistScreen = ({ navigation }) => {
                     displayText: selectedSize.displayText || selectedSize.value
                   } : null,
                   quantity: 1,
-                  price: price,
-                  images: selectedColor?.images || product.images || [],
+                  price: price || product.priceRange?.min || 0,
+                  images: [],
                   productData: product,
                   variant: selectedVariant
                 };
@@ -240,7 +341,7 @@ const WishlistScreen = ({ navigation }) => {
                 await dispatch(addToCart(cartData)).unwrap();
                 successCount++;
               } catch (error) {
-                console.error('Failed to add product to cart:', product.name, error);
+                console.error('Failed to add product:', product.name, error);
                 failCount++;
               }
             }
@@ -251,17 +352,17 @@ const WishlistScreen = ({ navigation }) => {
                 `${successCount} item(s) added to cart${failCount > 0 ? `, ${failCount} item(s) failed` : ''}.`,
                 [
                   { text: 'Continue Shopping', style: 'cancel' },
-                  { text: 'View Cart', onPress: () => navigation.navigate('CartTab') }
+                  { text: 'View Cart', onPress: () => navigation.navigate('Cart') }
                 ]
               );
             } else if (failCount > 0) {
-              Alert.alert('Error', 'Failed to add items to cart. Please try again.');
+              Alert.alert('Error', 'Failed to add items to cart.');
             }
           },
         },
       ]
     );
-  }, [wishlist, dispatch, navigation]);
+  }, [wishlist, dispatch, navigation, isProductInStock, getFirstAvailableVariant]);
 
   // Handle bulk remove
   const handleBulkRemove = useCallback(() => {
@@ -282,7 +383,7 @@ const WishlistScreen = ({ navigation }) => {
               }
               setSelectedItems([]);
               setIsSelectionMode(false);
-              Alert.alert('Success', `${selectedItems.length} item(s) removed from wishlist`);
+              Alert.alert('Success', `${selectedItems.length} item(s) removed`);
             } catch (error) {
               Alert.alert('Error', 'Failed to remove some items');
             }
@@ -292,7 +393,7 @@ const WishlistScreen = ({ navigation }) => {
     );
   }, [dispatch, selectedItems]);
 
-  // Toggle selection for an item
+  // Toggle selection
   const toggleSelection = useCallback((productId) => {
     setSelectedItems(prev => {
       if (prev.includes(productId)) {
@@ -316,50 +417,14 @@ const WishlistScreen = ({ navigation }) => {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await dispatch(fetchCart());
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
-  }, [dispatch]);
+    if (fetchPaymentCards) await fetchPaymentCards();
+    setTimeout(() => setRefreshing(false), 1000);
+  }, [dispatch, fetchPaymentCards]);
 
-  // Navigate to product details
+  // Navigate to product detail (FIXED: correct screen name is 'ProductDetail' not 'ProductDetails')
   const navigateToProduct = useCallback((productId) => {
-    navigation.navigate('ProductDetails', { productId });
+    navigation.navigate('ProductDetail', { productId });
   }, [navigation]);
-
-  // Get product display price
-  const getProductPrice = useCallback((product) => {
-    if (product.displayPrice) return product.displayPrice;
-    if (product.priceRange?.display) return product.priceRange.display;
-    if (product.priceRange?.min) return `$${product.priceRange.min.toFixed(2)}`;
-    return 'Price not available';
-  }, []);
-
-  // Get product image
-  const getProductImage = useCallback((product) => {
-    if (product.primaryImage?.url) return product.primaryImage.url;
-    if (product.colorsWithPrices?.[0]?.images?.[0]?.url) {
-      return product.colorsWithPrices[0].images[0].url;
-    }
-    return 'https://via.placeholder.com/150';
-  }, []);
-
-  // Get product discount
-  const getProductDiscount = useCallback((product) => {
-    if (product.hasDiscount && product.primaryImage?.colorComparePrice) {
-      const discount = Math.round(
-        ((product.primaryImage.colorComparePrice - product.primaryImage.colorPrice) / 
-        product.primaryImage.colorComparePrice) * 100
-      );
-      return discount;
-    }
-    if (product.discountPercentage > 0) return product.discountPercentage;
-    return 0;
-  }, []);
-
-  // Check if product is in stock
-  const isProductInStock = useCallback((product) => {
-    return product.inStock === true;
-  }, []);
 
   // Render empty state
   const renderEmptyState = () => (
@@ -371,7 +436,7 @@ const WishlistScreen = ({ navigation }) => {
       </Text>
       <TouchableOpacity
         style={styles.shopButton}
-        onPress={() => navigation.navigate('HomeTab')}
+        onPress={() => navigation.navigate('Home')}
       >
         <Text style={styles.shopButtonText}>Start Shopping</Text>
       </TouchableOpacity>
@@ -386,6 +451,8 @@ const WishlistScreen = ({ navigation }) => {
     const discount = getProductDiscount(item);
     const inStock = isProductInStock(item);
     const isAdding = addingToCart[item._id];
+    
+    console.log('Rendering item:', item.name, 'Image:', productImage, 'Price:', price);
     
     return (
       <TouchableOpacity
@@ -403,7 +470,11 @@ const WishlistScreen = ({ navigation }) => {
           </View>
         )}
         
-        <Image source={{ uri: productImage }} style={styles.productImage} />
+        <Image 
+          source={{ uri: productImage }} 
+          style={styles.productImage}
+          onError={() => console.log('Image failed to load:', productImage)}
+        />
         
         <View style={styles.productInfo}>
           <Text style={styles.productName} numberOfLines={2}>
@@ -411,8 +482,10 @@ const WishlistScreen = ({ navigation }) => {
           </Text>
           
           <View style={styles.priceContainer}>
-            <Text style={styles.currentPrice}>{price}</Text>
-            {discount > 0 && (
+            <Text style={[styles.currentPrice, !inStock && styles.outOfStockPrice]}>
+              {price}
+            </Text>
+            {discount > 0 && inStock && (
               <Text style={styles.discountBadge}>-{discount}%</Text>
             )}
           </View>
@@ -434,7 +507,7 @@ const WishlistScreen = ({ navigation }) => {
           <View style={styles.actionButtons}>
             <TouchableOpacity
               style={[styles.cartButton, (!inStock || isAdding) && styles.disabledButton]}
-              onPress={() => inStock && handleAddToCart(item)}
+              onPress={() => handleAddToCart(item)}
               disabled={!inStock || isAdding}
             >
               {isAdding ? (
@@ -460,8 +533,6 @@ const WishlistScreen = ({ navigation }) => {
   const HeaderComponent = () => (
     <View style={styles.header}>
       <View style={styles.headerTop}>
-     
-      
         {wishlist.length > 0 && (
           <TouchableOpacity onPress={() => setIsSelectionMode(!isSelectionMode)}>
             <Text style={styles.selectButton}>
@@ -486,7 +557,7 @@ const WishlistScreen = ({ navigation }) => {
     </View>
   );
 
-  // Footer component for selection mode
+  // Footer component
   const FooterComponent = () => {
     if (!isSelectionMode || wishlist.length === 0) return null;
     
@@ -545,7 +616,5 @@ const WishlistScreen = ({ navigation }) => {
     </View>
   );
 };
-
-
 
 export default WishlistScreen;

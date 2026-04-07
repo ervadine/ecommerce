@@ -1,73 +1,77 @@
+// services/ReviewService.js
 import api from "../api/appApi";
 
 const ReviewService = {
-  // GET /api/products/:productId/reviews - Get all reviews for a product
+  // GET /products/:productId/reviews - Get all reviews for a product
+  // BaseURL already has /api/v1, so we just need /products/...
   getProductReviews: async (productId, params = {}) => {
     try {
-      const response = await api.get(`/api/products/${productId}/reviews`, {
+      console.log('📡 Fetching reviews from:', `/products/${productId}/reviews`);
+      const response = await api.get(`/products/${productId}/reviews`, {
         params
       });
-      return response.data;
+      return response;
     } catch (error) {
+      console.error('❌ getProductReviews error:', error);
       throw error;
     }
   },
 
-  // GET /api/reviews/:id - Get single review
+  // GET /reviews/:id - Get single review
   getReview: async (reviewId) => {
     try {
-      const response = await api.get(`/api/reviews/${reviewId}`);
-      return response.data;
+      const response = await api.get(`/reviews/${reviewId}`);
+      return response;
     } catch (error) {
       throw error;
     }
   },
 
-  // POST /api/products/:productId/reviews - Create new review
+  // POST /products/:productId/reviews - Create new review
   createReview: async (productId, reviewData) => {
     try {
-      const response = await api.post(`/api/products/${productId}/reviews`, reviewData);
-      return response.data;
+      const response = await api.post(`/products/${productId}/reviews`, reviewData);
+      return response;
     } catch (error) {
       throw error;
     }
   },
 
-  // PUT /api/reviews/:id - Update review
+  // PUT /reviews/:id - Update review
   updateReview: async (reviewId, reviewData) => {
     try {
-      const response = await api.put(`/api/reviews/${reviewId}`, reviewData);
-      return response.data;
+      const response = await api.put(`/reviews/${reviewId}`, reviewData);
+      return response;
     } catch (error) {
       throw error;
     }
   },
 
-  // DELETE /api/reviews/:id - Delete review
+  // DELETE /reviews/:id - Delete review
   deleteReview: async (reviewId) => {
     try {
-      const response = await api.delete(`/api/reviews/${reviewId}`);
-      return response.data;
+      const response = await api.delete(`/reviews/${reviewId}`);
+      return response;
     } catch (error) {
       throw error;
     }
   },
 
-  // POST /api/reviews/:id/helpful - Mark review as helpful
+  // POST /reviews/:id/helpful - Mark review as helpful
   markHelpful: async (reviewId) => {
     try {
-      const response = await api.post(`/api/reviews/${reviewId}/helpful`);
-      return response.data;
+      const response = await api.post(`/reviews/${reviewId}/helpful`);
+      return response;
     } catch (error) {
       throw error;
     }
   },
 
-  // GET /api/users/me/reviews - Get user's reviews
+  // GET /users/me/reviews - Get user's reviews
   getUserReviews: async (params = {}) => {
     try {
-      const response = await api.get('/api/users/me/reviews', { params });
-      return response.data;
+      const response = await api.get('/users/me/reviews', { params });
+      return response;
     } catch (error) {
       throw error;
     }

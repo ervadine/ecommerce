@@ -1,31 +1,24 @@
+// screens/SettingsScreen.js - Updated to use Redux
 import React, { useState } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   ScrollView,
   TouchableOpacity,
   Switch,
   Alert,
 } from 'react-native';
+import { useDispatch, useSelector } from 'react-redux';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { colors } from '../constants/colors';
-import { useAuth } from '../contexts/AuthContext';
+import { logoutUser, selectUser, deleteUser } from '../store/redux/authSlice';
+import { resetAllSlices } from '../store/redux/resetActions';
+import styles from '../styles/settingStyles';
 
 const SettingsScreen = ({ navigation }) => {
-  const { user, logout } = useAuth();
-  const [notifications, setNotifications] = useState({
-    push: true,
-    email: true,
-    sms: false,
-    promotions: true,
-    orderUpdates: true,
-  });
-
-  const [privacy, setPrivacy] = useState({
-    shareData: false,
-    twoFactor: false,
-  });
+  const dispatch = useDispatch();
+  const user = useSelector(selectUser);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleLogout = () => {
     Alert.alert(
@@ -37,8 +30,15 @@ const SettingsScreen = ({ navigation }) => {
           text: 'Logout',
           style: 'destructive',
           onPress: async () => {
-            await logout();
-            navigation.replace('Login');
+            try {
+              // Reset all slices first
+              dispatch(resetAllSlices());
+              // Then logout
+              await dispatch(logoutUser()).unwrap();
+              // Navigation will automatically go to login screen
+            } catch (error) {
+              Alert.alert('Error', 'Failed to logout. Please try again.');
+            }
           },
         },
       ]
@@ -48,20 +48,58 @@ const SettingsScreen = ({ navigation }) => {
   const handleDeleteAccount = () => {
     Alert.alert(
       'Delete Account',
-      'This action cannot be undone. All your data will be permanently deleted.',
+      '⚠️ This action cannot be undone. All your data will be permanently deleted.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete Account',
           style: 'destructive',
-          onPress: () => {
-            // Implement account deletion logic
-            Alert.alert('Account Deleted', 'Your account has been deleted');
-            navigation.replace('Login');
-          },
+          onPress: confirmDeleteAccount,
         },
       ]
     );
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (!user?._id) {
+      Alert.alert('Error', 'User information not found');
+      return;
+    }
+
+    setIsDeleting(true);
+    
+    try {
+      // Call the deleteUser API through Redux
+      const result = await dispatch(deleteUser(user._id)).unwrap();
+      
+      if (result.success) {
+        // Reset all Redux slices to clear all app state
+        dispatch(resetAllSlices());
+        
+        // Show success message
+        Alert.alert(
+          'Account Deleted',
+          'Your account has been successfully deleted. We are sad to see you go!',
+          [
+            {
+              text: 'OK',
+              onPress: () => {
+                // Navigate to login screen
+                navigation.replace('Login');
+              },
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      console.error('Delete account error:', error);
+      Alert.alert(
+        'Delete Failed',
+        error?.message || error?.response?.data?.message || 'Failed to delete account. Please try again later.'
+      );
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const renderSection = (title, children) => (
@@ -86,21 +124,6 @@ const SettingsScreen = ({ navigation }) => {
     </TouchableOpacity>
   );
 
-  const renderSwitchItem = (icon, label, value, onValueChange) => (
-    <View style={styles.switchItem}>
-      <View style={styles.switchItemLeft}>
-        <Icon name={icon} size={22} color={colors.primary} />
-        <Text style={styles.switchItemLabel}>{label}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ false: colors.gray300, true: colors.primary }}
-        thumbColor={colors.white}
-      />
-    </View>
-  );
-
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Account Section */}
@@ -111,69 +134,42 @@ const SettingsScreen = ({ navigation }) => {
         </>
       )}
 
-      {/* Notifications Section */}
-      {renderSection('Notifications',
-        <>
-          {renderSwitchItem('notifications-outline', 'Push Notifications', notifications.push, (value) => 
-            setNotifications({ ...notifications, push: value })
-          )}
-          {renderSwitchItem('mail-outline', 'Email Notifications', notifications.email, (value) => 
-            setNotifications({ ...notifications, email: value })
-          )}
-          {renderSwitchItem('chatbubble-outline', 'SMS Notifications', notifications.sms, (value) => 
-            setNotifications({ ...notifications, sms: value })
-          )}
-          {renderSwitchItem('pricetag-outline', 'Promotions & Offers', notifications.promotions, (value) => 
-            setNotifications({ ...notifications, promotions: value })
-          )}
-          {renderSwitchItem('cube-outline', 'Order Updates', notifications.orderUpdates, (value) => 
-            setNotifications({ ...notifications, orderUpdates: value })
-          )}
-        </>
-      )}
-
       {/* Privacy Section */}
       {renderSection('Privacy & Security',
         <>
-          {renderSwitchItem('share-outline', 'Share Usage Data', privacy.shareData, (value) => 
-            setPrivacy({ ...privacy, shareData: value })
-          )}
-          {renderSwitchItem('shield-checkmark-outline', 'Two-Factor Authentication', privacy.twoFactor, (value) => 
-            setPrivacy({ ...privacy, twoFactor: value })
-          )}
           {renderMenuItem('eye-outline', 'Privacy Policy', null, () => navigation.navigate('PrivacyPolicy'))}
           {renderMenuItem('document-text-outline', 'Terms of Service', null, () => navigation.navigate('TermsOfService'))}
-        </>
-      )}
-
-      {/* Preferences Section */}
-      {renderSection('Preferences',
-        <>
-          {renderMenuItem('language-outline', 'Language', 'English')}
-          {renderMenuItem('cash-outline', 'Currency', 'USD ($)')}
-          {renderMenuItem('moon-outline', 'Dark Mode', null, () => {}, 'toggle-outline')}
         </>
       )}
 
       {/* Support Section */}
       {renderSection('Support',
         <>
-          {renderMenuItem('help-circle-outline', 'Help Center', null, () => navigation.navigate('Help'))}
-          {renderMenuItem('chatbubbles-outline', 'Contact Us', null, () => navigation.navigate('Contact'))}
-          {renderMenuItem('information-circle-outline', 'About', 'Version 1.0.0')}
+          {renderMenuItem('help-circle-outline', 'Help Center', null, () => navigation.navigate('Support'))}
+      
         </>
       )}
 
       {/* Danger Zone */}
       <View style={styles.dangerSection}>
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+        <TouchableOpacity 
+          style={styles.logoutButton} 
+          onPress={handleLogout}
+          disabled={isDeleting}
+        >
           <Icon name="log-out-outline" size={22} color={colors.error} />
           <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.deleteButton} onPress={handleDeleteAccount}>
+        <TouchableOpacity 
+          style={[styles.deleteButton, isDeleting && styles.disabledButton]} 
+          onPress={handleDeleteAccount}
+          disabled={isDeleting}
+        >
           <Icon name="trash-outline" size={22} color={colors.error} />
-          <Text style={styles.deleteText}>Delete Account</Text>
+          <Text style={styles.deleteText}>
+            {isDeleting ? 'Deleting...' : 'Delete Account'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -181,117 +177,5 @@ const SettingsScreen = ({ navigation }) => {
     </ScrollView>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    marginBottom: 8,
-    paddingHorizontal: 16,
-  },
-  sectionContent: {
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: colors.gray200,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.gray200,
-  },
-  menuItemLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  menuItemLabel: {
-    marginLeft: 12,
-    fontSize: 16,
-    color: colors.textPrimary,
-  },
-  menuItemRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  menuItemValue: {
-    marginRight: 8,
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  switchItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.gray200,
-  },
-  switchItemLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  switchItemLabel: {
-    marginLeft: 12,
-    fontSize: 16,
-    color: colors.textPrimary,
-  },
-  dangerSection: {
-    padding: 16,
-    marginBottom: 24,
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.error,
-  },
-  logoutText: {
-    marginLeft: 8,
-    fontSize: 16,
-    color: colors.error,
-    fontWeight: '500',
-  },
-  deleteButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.error,
-  },
-  deleteText: {
-    marginLeft: 8,
-    fontSize: 16,
-    color: colors.error,
-    fontWeight: '500',
-  },
-  copyright: {
-    textAlign: 'center',
-    fontSize: 12,
-    color: colors.gray400,
-    marginBottom: 20,
-  },
-});
 
 export default SettingsScreen;

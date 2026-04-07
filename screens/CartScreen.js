@@ -270,7 +270,7 @@ const CartScreen = ({ navigation }) => {
     const product = cartItem.product || {};
     const selectedColor = cartItem.selectedColor;
     
-    // Try to get image from cart item first
+    // Try to get image from cart item first 
     if (cartItem.image) {
       return cartItem.image;
     }
@@ -563,15 +563,10 @@ const CartScreen = ({ navigation }) => {
         </View>
       )}
       
-      <View style={styles.summaryRow}>
-        <Text style={styles.summaryLabel}>Shipping</Text>
-        <Text style={styles.summaryValue}>
-          {shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`}
-        </Text>
-      </View>
+   
       
       <View style={styles.summaryRow}>
-        <Text style={styles.summaryLabel}>Tax ({taxPercentage}%)</Text>
+        <Text style={styles.summaryLabel}>Tax </Text>
         <Text style={styles.summaryValue}>${taxAmount}</Text>
       </View>
       

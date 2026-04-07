@@ -1,3 +1,4 @@
+// store/redux/reviewSlice.js
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import ReviewService from "../services/ReviewService";
 import { createSelector } from "@reduxjs/toolkit";
@@ -23,15 +24,16 @@ const handleAsyncError = (error) => {
     return "Network error. Please check your internet connection.";
   }
 
-  return "An unknown error occurred";
+  return error?.error?.message;
 };
 
-// Public/User-facing Async Thunks
+// Async Thunks
 export const fetchProductReviews = createAsyncThunk(
   'review/fetchProductReviews',
   async ({ productId, params = {} }, { rejectWithValue }) => {
     try {
       const response = await ReviewService.getProductReviews(productId, params);
+      console.log('📦 Raw API response:', response);
       return { productId, ...response };
     } catch (error) {
       return rejectWithValue(handleAsyncError(error));
@@ -56,6 +58,7 @@ export const createReview = createAsyncThunk(
   async ({ productId, reviewData }, { rejectWithValue }) => {
     try {
       const response = await ReviewService.createReview(productId, reviewData);
+      console.log('✅ Review created:', response);
       return response;
     } catch (error) {
       return rejectWithValue(handleAsyncError(error));
@@ -145,36 +148,43 @@ const reviewSlice = createSlice({
     clearCurrentReview: (state) => {
       state.currentReview = null;
     },
-    // Optimistic update for helpful votes
+    clearProductReviews: (state, action) => {
+      const { productId } = action.payload;
+      if (productId && state.productReviews[productId]) {
+        delete state.productReviews[productId];
+      }
+    },
     addHelpfulVote: (state, action) => {
       const reviewId = action.payload;
       
-      // Update in product reviews
       Object.keys(state.productReviews).forEach(productId => {
         const productReview = state.productReviews[productId];
-        const reviewIndex = productReview.reviews.findIndex(review => review._id === reviewId);
-        if (reviewIndex !== -1) {
-          const review = productReview.reviews[reviewIndex];
-          if (!review.helpful.voters?.includes(reviewId)) {
-            review.helpful.votes += 1;
-            review.helpful.voters = [...(review.helpful.voters || []), reviewId];
+        if (productReview && productReview.reviews) {
+          const reviewIndex = productReview.reviews.findIndex(review => review._id === reviewId);
+          if (reviewIndex !== -1) {
+            const review = productReview.reviews[reviewIndex];
+            if (!review.helpful?.voters?.includes(reviewId)) {
+              review.helpful = review.helpful || { votes: 0, voters: [] };
+              review.helpful.votes += 1;
+              review.helpful.voters = [...(review.helpful.voters || []), reviewId];
+            }
           }
         }
       });
       
-      // Update in user reviews
       const userReviewIndex = state.userReviews.reviews.findIndex(review => review._id === reviewId);
       if (userReviewIndex !== -1) {
         const review = state.userReviews.reviews[userReviewIndex];
-        if (!review.helpful.voters?.includes(reviewId)) {
+        if (!review.helpful?.voters?.includes(reviewId)) {
+          review.helpful = review.helpful || { votes: 0, voters: [] };
           review.helpful.votes += 1;
           review.helpful.voters = [...(review.helpful.voters || []), reviewId];
         }
       }
       
-      // Update current review
       if (state.currentReview && state.currentReview._id === reviewId) {
-        if (!state.currentReview.helpful.voters?.includes(reviewId)) {
+        if (!state.currentReview.helpful?.voters?.includes(reviewId)) {
+          state.currentReview.helpful = state.currentReview.helpful || { votes: 0, voters: [] };
           state.currentReview.helpful.votes += 1;
           state.currentReview.helpful.voters = [...(state.currentReview.helpful.voters || []), reviewId];
         }
@@ -184,41 +194,38 @@ const reviewSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // Fetch Product Reviews
-      .addCase(fetchProductReviews.pending, (state) => {
-        state.loading = true;
+      .addCase(fetchProductReviews.pending, (state, action) => {
+        const { productId } = action.meta.arg;
+        if (!state.productReviews[productId]) {
+          state.productReviews[productId] = { reviews: [], pagination: {}, loading: true };
+        } else {
+          state.productReviews[productId].loading = true;
+        }
         state.error = null;
       })
       .addCase(fetchProductReviews.fulfilled, (state, action) => {
-        state.loading = false;
         const { productId, reviews, currentPage, totalPages, totalReviews, hasNext, hasPrev } = action.payload;
         
+        // FIXED: Make sure we're storing the reviews correctly
         state.productReviews[productId] = {
-          reviews,
+          reviews: reviews || [],
           pagination: {
-            currentPage,
-            totalPages,
-            totalReviews,
-            hasNext,
-            hasPrev
-          }
+            currentPage: currentPage || 1,
+            totalPages: totalPages || 0,
+            totalReviews: totalReviews || 0,
+            hasNext: hasNext || false,
+            hasPrev: hasPrev || false
+          },
+          loading: false
         };
+        console.log('✅ Reviews stored in Redux:', JSON.stringify(state.productReviews[productId], null, 2));
       })
       .addCase(fetchProductReviews.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload;
-      })
-      
-      // Fetch Single Review
-      .addCase(fetchReview.pending, (state) => {
-        state.loading = true;
-        state.error = null;
-      })
-      .addCase(fetchReview.fulfilled, (state, action) => {
-        state.loading = false;
-        state.currentReview = action.payload;
-      })
-      .addCase(fetchReview.rejected, (state, action) => {
-        state.loading = false;
+        const { productId } = action.meta.arg;
+        if (state.productReviews[productId]) {
+          state.productReviews[productId].loading = false;
+          state.productReviews[productId].error = action.payload;
+        }
         state.error = action.payload;
       })
       
@@ -232,21 +239,25 @@ const reviewSlice = createSlice({
         state.creating = false;
         state.success = true;
         
+        const newReview = action.payload;
+        const productId = newReview.product;
+        
         // Add to product reviews if they exist
-        const productId = action.payload.product;
         if (state.productReviews[productId]) {
-          state.productReviews[productId].reviews.unshift(action.payload);
+          state.productReviews[productId].reviews = [newReview, ...(state.productReviews[productId].reviews || [])];
           state.productReviews[productId].pagination.totalReviews += 1;
+          console.log('✅ Review added to state:', state.productReviews[productId]);
         }
         
         // Add to user reviews
-        state.userReviews.reviews.unshift(action.payload);
+        state.userReviews.reviews = [newReview, ...state.userReviews.reviews];
         state.userReviews.totalReviews += 1;
       })
       .addCase(createReview.rejected, (state, action) => {
         state.creating = false;
         state.error = action.payload;
         state.success = false;
+        console.error('❌ Create review rejected:', action.payload);
       })
       
       // Update Review
@@ -256,29 +267,29 @@ const reviewSlice = createSlice({
       })
       .addCase(updateReview.fulfilled, (state, action) => {
         state.updating = false;
+        state.success = true;
         
-        // Update in product reviews
-        const productId = action.payload.product;
+        const updatedReview = action.payload;
+        const productId = updatedReview.product;
+        
         if (state.productReviews[productId]) {
           const reviewIndex = state.productReviews[productId].reviews.findIndex(
-            review => review._id === action.payload._id
+            review => review._id === updatedReview._id
           );
           if (reviewIndex !== -1) {
-            state.productReviews[productId].reviews[reviewIndex] = action.payload;
+            state.productReviews[productId].reviews[reviewIndex] = updatedReview;
           }
         }
         
-        // Update in user reviews
         const userReviewIndex = state.userReviews.reviews.findIndex(
-          review => review._id === action.payload._id
+          review => review._id === updatedReview._id
         );
         if (userReviewIndex !== -1) {
-          state.userReviews.reviews[userReviewIndex] = action.payload;
+          state.userReviews.reviews[userReviewIndex] = updatedReview;
         }
         
-        // Update current review
-        if (state.currentReview && state.currentReview._id === action.payload._id) {
-          state.currentReview = action.payload;
+        if (state.currentReview && state.currentReview._id === updatedReview._id) {
+          state.currentReview = updatedReview;
         }
       })
       .addCase(updateReview.rejected, (state, action) => {
@@ -293,20 +304,20 @@ const reviewSlice = createSlice({
       })
       .addCase(deleteReview.fulfilled, (state, action) => {
         state.deleting = false;
+        state.success = true;
         const { reviewId } = action.payload;
         
-        // Remove from product reviews
         Object.keys(state.productReviews).forEach(productId => {
           const productReview = state.productReviews[productId];
-          productReview.reviews = productReview.reviews.filter(review => review._id !== reviewId);
-          productReview.pagination.totalReviews -= 1;
+          if (productReview && productReview.reviews) {
+            productReview.reviews = productReview.reviews.filter(review => review._id !== reviewId);
+            productReview.pagination.totalReviews = Math.max(0, productReview.pagination.totalReviews - 1);
+          }
         });
         
-        // Remove from user reviews
         state.userReviews.reviews = state.userReviews.reviews.filter(review => review._id !== reviewId);
-        state.userReviews.totalReviews -= 1;
+        state.userReviews.totalReviews = Math.max(0, state.userReviews.totalReviews - 1);
         
-        // Clear current review if it's the deleted one
         if (state.currentReview && state.currentReview._id === reviewId) {
           state.currentReview = null;
         }
@@ -319,62 +330,87 @@ const reviewSlice = createSlice({
       // Mark Helpful
       .addCase(markHelpful.pending, (state) => {
         state.markingHelpful = true;
-        state.error = null;
       })
       .addCase(markHelpful.fulfilled, (state, action) => {
         state.markingHelpful = false;
-        // The optimistic update in reducers handles the UI update
+        // Update helpful count in the UI
+        const { reviewId, helpfulVotes } = action.payload;
+        
+        Object.keys(state.productReviews).forEach(productId => {
+          const productReview = state.productReviews[productId];
+          if (productReview && productReview.reviews) {
+            const review = productReview.reviews.find(r => r._id === reviewId);
+            if (review) {
+              if (!review.helpful) review.helpful = {};
+              review.helpful.votes = helpfulVotes;
+            }
+          }
+        });
       })
-      .addCase(markHelpful.rejected, (state, action) => {
+      .addCase(markHelpful.rejected, (state) => {
         state.markingHelpful = false;
-        state.error = action.payload;
-      })
-      
-      // Fetch User Reviews
-      .addCase(fetchUserReviews.pending, (state) => {
-        state.loading = true;
-        state.error = null;
-      })
-      .addCase(fetchUserReviews.fulfilled, (state, action) => {
-        state.loading = false;
-        state.userReviews = {
-          reviews: action.payload.reviews,
-          currentPage: action.payload.currentPage,
-          totalPages: action.payload.totalPages,
-          totalReviews: action.payload.totalReviews
-        };
-      })
-      .addCase(fetchUserReviews.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload;
       });
   }
 });
 
-// Selectors
-export const selectReviews = (state) => state.review;
-export const selectProductReviews = (state, productId) => 
-  state.review.productReviews[productId] || { reviews: [], pagination: {} };
-export const selectUserReviews = (state) => state.review.userReviews;
-export const selectCurrentReview = (state) => state.review.currentReview;
-export const selectReviewLoading = (state) => state.review.loading;
-export const selectReviewCreating = (state) => state.review.creating;
-export const selectReviewUpdating = (state) => state.review.updating;
-export const selectReviewDeleting = (state) => state.review.deleting;
-export const selectMarkingHelpful = (state) => state.review.markingHelpful;
-export const selectReviewError = (state) => state.review.error;
-export const selectReviewSuccess = (state) => state.review.success;
+// store/redux/reviewSlice.js
 
-// Memoized selectors
-export const selectReviewById = createSelector(
-  [selectUserReviews, (state, reviewId) => reviewId],
-  (userReviews, reviewId) => userReviews.reviews.find(review => review._id === reviewId)
+// ... (keep all your thunks and initial state the same)
+
+// FIXED: Create base selectors that return primitive values or existing references
+const selectProductReviewsState = (state, productId) => {
+  if (!productId) return null;
+  return state.review?.productReviews?.[productId] || null;
+};
+
+// FIXED: Selector that returns the actual reviews array reference if it exists
+const selectProductReviewsArray = createSelector(
+  [selectProductReviewsState],
+  (productReviewData) => {
+    // Return the actual array reference, not a new array
+    return productReviewData?.reviews || [];
+  }
 );
 
+// FIXED: Selector for pagination that returns the actual object reference
+const selectProductPagination = createSelector(
+  [selectProductReviewsState],
+  (productReviewData) => {
+    // Return the actual pagination object reference
+    return productReviewData?.pagination || {
+      currentPage: 1,
+      totalPages: 0,
+      totalReviews: 0,
+      hasNext: false,
+      hasPrev: false
+    };
+  }
+);
+
+// FIXED: Loading state selector
+export const selectProductReviewsLoading = createSelector(
+  [selectProductReviewsState],
+  (productReviewData) => productReviewData?.loading || false
+);
+
+// FIXED: Main product reviews selector that doesn't create new objects unnecessarily
+export const selectProductReviews = createSelector(
+  [selectProductReviewsArray, selectProductPagination, selectProductReviewsLoading],
+  (reviews, pagination, loading) => {
+    // This still creates a new object, but only when reviews, pagination, or loading change
+    return {
+      reviews,
+      pagination,
+      loading
+    };
+  }
+);
+
+// FIXED: Review stats selector - now properly memoized
 export const selectProductReviewStats = createSelector(
-  [selectProductReviews],
-  (productReviews) => {
-    const reviews = productReviews.reviews || [];
+  [selectProductReviewsArray], // Use the reviews array directly
+  (reviews) => {
+    // Calculate stats only when the reviews array reference changes
     const stats = {
       total: reviews.length,
       average: 0,
@@ -382,10 +418,12 @@ export const selectProductReviewStats = createSelector(
     };
 
     if (reviews.length > 0) {
-      const totalRating = reviews.reduce((sum, review) => {
-        stats.distribution[review.rating] += 1;
-        return sum + review.rating;
-      }, 0);
+      let totalRating = 0;
+      reviews.forEach(review => {
+        const rating = review.rating || 0;
+        stats.distribution[rating] = (stats.distribution[rating] || 0) + 1;
+        totalRating += rating;
+      });
       
       stats.average = Math.round((totalRating / reviews.length) * 10) / 10;
     }
@@ -394,18 +432,47 @@ export const selectProductReviewStats = createSelector(
   }
 );
 
-export const selectHasUserReviewed = createSelector(
-  [selectUserReviews, (state, productId) => productId],
-  (userReviews, productId) => 
-    userReviews.reviews.some(review => review.product._id === productId)
+// Keep these simple selectors as they are
+export const selectAllProductReviews = (state) => state.review?.productReviews || {};
+export const selectUserReviews = (state) => state.review?.userReviews || {
+  reviews: [],
+  currentPage: 1,
+  totalPages: 0,
+  totalReviews: 0
+};
+export const selectCurrentReview = (state) => state.review?.currentReview;
+export const selectReviewsLoading = (state) => state.review?.loading || false;
+export const selectReviewsCreating = (state) => state.review?.creating || false;
+export const selectReviewsUpdating = (state) => state.review?.updating || false;
+export const selectReviewsDeleting = (state) => state.review?.deleting || false;
+export const selectMarkingHelpful = (state) => state.review?.markingHelpful || false;
+export const selectReviewsError = (state) => state.review?.error;
+export const selectReviewsSuccess = (state) => state.review?.success || false;
+
+export const selectReviewById = createSelector(
+  [selectUserReviews, (state, reviewId) => reviewId],
+  (userReviews, reviewId) => userReviews.reviews?.find(review => review._id === reviewId) || null
 );
 
-// Export actions
+export const selectHasUserReviewed = createSelector(
+  [selectUserReviews, (state, productId) => productId],
+  (userReviews, productId) => {
+    return userReviews.reviews?.some(review => review.product?._id === productId || review.product === productId) || false;
+  }
+);
+export const selectWishlist = (state) => {
+  // Try to get wishlist from user object, fallback to empty array
+  return state.auth.user?.wishlist || [];
+};
+
+
+ 
 export const { 
   clearError, 
   clearSuccess, 
   resetReview, 
   clearCurrentReview,
+  clearProductReviews,
   addHelpfulVote
 } = reviewSlice.actions;
 

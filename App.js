@@ -1,175 +1,92 @@
-// App.js
-import React, { useEffect } from 'react';
+// App.js - Simplified Version
+import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Platform,
-} from 'react-native';
-// StripeProvider removed from here
-
-import AppNavigator from './navigation/AppNavigator';
-import { CartProvider } from './contexts/CartContext';
-import { AuthProvider } from './contexts/AuthContext';
-import {
-  AppErrorBoundary,
-  navigationRef,
-  getCurrentRoute,
-} from './components/EnhancedErrorBoundary';
-import { colors } from './constants/colors';
-
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { StripeProvider } from '@stripe/stripe-react-native';
 import { Provider, useDispatch, useSelector } from 'react-redux';
-import { store, persistor } from './store/store';
-
 import { PersistGate } from 'redux-persist/integration/react';
-
+import { isSmallDevice, isTablet, sizes,isLargeDevice } from './utils/responsive'; // Import responsive utilities
+import AppNavigator from './navigation/AppNavigator';
+import { store, persistor } from './store/store';
+import { colors } from './constants/colors';
+import { fetchCart } from './store/redux/cartSlice';
 import {
   getProfile,
   selectIsAuthenticated,
+  checkAuthStatus,
 } from './store/redux/authSlice';
+import { fetchCompany } from './store/redux/companySlice';
+const STRIPE_PUBLIC_KEY = process.env.EXPO_PUBLIC_STRIPE_PUBLIC_KEY || 'pk_test_...';
 
-import * as Updates from 'expo-updates';
-import Icon from 'react-native-vector-icons/Ionicons';
-
-// ===============================
-// Error Logging
-// ===============================
-const logErrorToService = (error, errorInfo, routeName) => {
-  console.log('Error logged:', {
-    error: error.toString(),
-    componentStack: errorInfo?.componentStack,
-    route: routeName,
-    timestamp: new Date().toISOString(),
-    platform: Platform.OS,
-  });
-};
-
-// ===============================
-// Fallback UI
-// ===============================
-const NavigationFallback = ({ error, resetError }) => (
-  <View style={styles.fallbackContainer}>
-    <Icon name="alert-circle-outline" size={64} color={colors.error} />
-    <Text style={styles.fallbackTitle}>Navigation Error</Text>
-    <Text style={styles.fallbackMessage}>
-      There was a problem loading the app. Please try restarting.
-    </Text>
-    <TouchableOpacity style={styles.fallbackButton} onPress={resetError}>
-      <Text style={styles.fallbackButtonText}>Restart App</Text>
-    </TouchableOpacity>
+// Loading Screen Component
+const LoadingScreen = ({ message = 'Loading...' }) => (
+  <View style={styles.loadingContainer}>
+    <ActivityIndicator size="large" color={colors.primary} />
+    <Text style={styles.loadingText}>{message}</Text>
   </View>
 );
 
-// ===============================
-// App Content (SAFE for Redux)
-// ===============================
+// Main App Content
 const AppContent = () => {
   const isAuthenticated = useSelector(selectIsAuthenticated);
   const dispatch = useDispatch();
+  const [isReady, setIsReady] = useState(false);
 
+  // Initialize auth on mount
   useEffect(() => {
-    if (isAuthenticated) {
+    const initialize = async () => {
+      await dispatch(checkAuthStatus());
+      setIsReady(true);
+    };
+    initialize();
+  }, [dispatch]);
+
+  // Load user data when authenticated
+  useEffect(() => {
+    if (isAuthenticated && isReady) {
       dispatch(getProfile());
+      dispatch(fetchCart());
+      dispatch(fetchCompany())
     }
-  }, [dispatch, isAuthenticated]);
+  }, [isAuthenticated, isReady, dispatch]);
+
+  if (!isReady) {
+    return <LoadingScreen message="Initializing..." />;
+  }
 
   return <AppNavigator />;
 };
 
-// ===============================
-// Main App
-// ===============================
+// Main App Component
 export default function App() {
-
-  const onNavigationStateChange = () => {
-    const routeName = getCurrentRoute();
-  };
-
-  useEffect(() => {
-    const checkForUpdates = async () => {
-      if (!__DEV__) {
-        try {
-          const update = await Updates.checkForUpdateAsync();
-          if (update.isAvailable) {
-            await Updates.fetchUpdateAsync();
-          }
-        } catch (error) {
-          console.log('Error checking updates:', error);
-        }
-      }
-    };
-
-    checkForUpdates();
-  }, []);
-
   return (
     <SafeAreaProvider>
       <Provider store={store}>
-        <PersistGate loading={<Text>Loading...</Text>} persistor={persistor}>
-          <AuthProvider>
-            <CartProvider>
-              <AppErrorBoundary
-                fallback={({ error, resetError }) => (
-                  <NavigationFallback error={error} resetError={resetError} />
-                )}
-                onError={(error, errorInfo) => {
-                  logErrorToService(error, errorInfo, getCurrentRoute());
-                }}
-              >
-                <NavigationContainer
-                  ref={navigationRef}
-                  onStateChange={onNavigationStateChange}
-                  fallback={<Text>Loading...</Text>}
-                >
-                  <StatusBar style="auto" />
-                  <AppContent />
-                </NavigationContainer>
-              </AppErrorBoundary>
-            </CartProvider>
-          </AuthProvider>
+        <PersistGate loading={<LoadingScreen message="Loading saved data..." />} persistor={persistor}>
+          <StripeProvider publishableKey={STRIPE_PUBLIC_KEY}>
+            <NavigationContainer>
+              <StatusBar style="auto"   hidden={isSmallDevice && false} />
+              <AppContent />
+            </NavigationContainer>
+          </StripeProvider>
         </PersistGate>
       </Provider>
     </SafeAreaProvider>
   );
 }
 
-// ===============================
-// Styles
-// ===============================
 const styles = StyleSheet.create({
-  fallbackContainer: {
+  loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: colors.background,
-    padding: 20,
   },
-  fallbackTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: colors.textPrimary,
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  fallbackMessage: {
+  loadingText: {
+    marginTop: 12,
     fontSize: 14,
     color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  fallbackButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  fallbackButtonText: {
-    color: colors.white,
-    fontSize: 16,
-    fontWeight: 'bold',
   },
 });

@@ -220,13 +220,206 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textPrimary,
   },
+ wishlistButton: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: colors.gray100,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  
+  // Review section styles
+  reviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  writeReviewLink: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  emptyReviews: {
+    alignItems: 'center',
+    paddingVertical: 32,
+  },
+  emptyReviewsText: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: colors.textPrimary,
+    marginTop: 12,
+  },
+  emptyReviewsSubtext: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    marginTop: 4,
+  },
+  reviewSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.gray200,
+    marginBottom: 16,
+  },
+  reviewSummaryRating: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: colors.textPrimary,
+    marginRight: 16,
+  },
+  reviewSummaryCount: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 4,
+  },
+  reviewItem: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.gray200,
+    paddingVertical: 16,
+  },
+  reviewItemHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  reviewUserInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reviewUserName: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  reviewDate: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  reviewTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: 8,
+  },
+  reviewComment: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  reviewActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reviewActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  reviewActionText: {
+    fontSize: 12,
+    color: colors.primary,
+    marginLeft: 4,
+  },
+  viewAllReviewsButton: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 8,
+  },
+  viewAllReviewsText: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  
+  // Star rating styles
+  starsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  starIcon: {
+    marginRight: 4,
+  },
+  
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    width: width - 32,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.gray200,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: colors.textPrimary,
+  },
+  modalBody: {
+    padding: 16,
+  },
+  modalLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.textPrimary,
+    marginBottom: 8,
+    marginTop: 16,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: colors.gray300,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: colors.textPrimary,
+  },
+  modalTextArea: {
+    height: 100,
+    textAlignVertical: 'top',
+  },
+  submitReviewButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 24,
+    marginBottom: 16,
+  },
+  submitReviewText: {
+    color: colors.white,
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  
+  // Update bottom bar to support horizontal layout
   bottomBar: {
+    flexDirection: 'row',
     padding: 16,
     borderTopWidth: 1,
     borderTopColor: colors.gray200,
     backgroundColor: colors.white,
   },
   addToCartButton: {
+    flex: 1,
     backgroundColor: colors.primary,
     borderRadius: 8,
     padding: 16,
@@ -234,6 +427,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+
   addToCartButtonDisabled: {
     backgroundColor: colors.gray400,
   },
@@ -296,6 +490,22 @@ stockInfo: {
   fontSize: 12,
   color: colors.textSecondary,
   marginTop: 8,
+},
+reviewsLoader: {
+  marginTop: 20,
+  marginBottom: 20,
+},
+closeButton: {
+  position: 'absolute',
+  top: 40,
+  right: 20,
+  backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  borderRadius: 25,
+  width: 50,
+  height: 50,
+  justifyContent: 'center',
+  alignItems: 'center',
+  zIndex: 999,
 },
 });
 

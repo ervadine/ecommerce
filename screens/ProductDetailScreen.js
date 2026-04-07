@@ -1,4 +1,4 @@
-// screens/ProductDetailScreen.js
+// screens/ProductDetailScreen.js - Fixed review submission with proper modal closing
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -7,11 +7,11 @@ import {
   Image,
   TouchableOpacity,
   Dimensions,
-  FlatList,
   ActivityIndicator,
   Alert,
   RefreshControl,
   Modal,
+  TextInput,
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useFocusEffect } from '@react-navigation/native';
@@ -27,13 +27,34 @@ import {
 } from '../store/redux/productSlice';
 import { addToCart, selectCartLoading } from '../store/redux/cartSlice';
 import styles from '../styles/productDetailStyles';
+import { useUserProfile } from '../hooks/useUserProfile';
+import {
+  createReview,
+  updateReview,
+  clearSuccess,
+  clearError,
+  clearCurrentReview,
+  fetchProductReviews,
+  deleteReview,
+  selectReviewsCreating,
+  selectReviewsUpdating,
+  selectReviewsDeleting,
+  selectReviewsError,
+  selectReviewsSuccess,
+   selectProductReviewStats
+} from '../store/redux/reviewSlice';
 
 const { width } = Dimensions.get('window');
 
 const ProductDetailScreen = ({ navigation, route }) => {
+  const {
+    addToWishlist,
+    isInWishlist,
+    removeFromWishlist,
+  } = useUserProfile();
+
   const dispatch = useDispatch();
   const { productId } = route.params;
-  const isFirstLoad = useRef(true);
   const [refreshing, setRefreshing] = useState(false);
   const [imageModalVisible, setImageModalVisible] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -44,6 +65,17 @@ const ProductDetailScreen = ({ navigation, route }) => {
   const error = useSelector(selectError);
   const cartLoading = useSelector(selectCartLoading);
   
+  // Local state for wishlist button to force re-render
+  const [wishlistStatus, setWishlistStatus] = useState(false);
+  
+  // Review state
+  const [productReviews, setProductReviews] = useState(null);
+  const reviewsCreating = useSelector(selectReviewsCreating);
+  const reviewsUpdating = useSelector(selectReviewsUpdating);
+  const reviewsDeleting = useSelector(selectReviewsDeleting);
+  const reviewsError = useSelector(selectReviewsError);
+  const reviewsSuccess = useSelector(selectReviewsSuccess);
+  const reviewStats = useSelector(state => selectProductReviewStats(state, productId));
   // Local state
   const [selectedSize, setSelectedSize] = useState(null);
   const [selectedColor, setSelectedColor] = useState(null);
@@ -51,6 +83,14 @@ const ProductDetailScreen = ({ navigation, route }) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isSelectedVariantAvailable, setIsSelectedVariantAvailable] = useState(false);
   const [selectedVariantStock, setSelectedVariantStock] = useState(0);
+
+  // Review modal state
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [rating, setRating] = useState(0);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [editingReview, setEditingReview] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Clear previous product data when productId changes
   useEffect(() => {
@@ -62,7 +102,17 @@ const ProductDetailScreen = ({ navigation, route }) => {
     setIsSelectedVariantAvailable(false);
     setSelectedVariantStock(0);
     setImageModalVisible(false);
+    setProductReviews(null); // Clear reviews when product changes
   }, [productId, dispatch]);
+  
+  // Update wishlist status when component mounts or productId changes
+  useEffect(() => {
+    const checkWishlistStatus = async () => {
+      const status = await isInWishlist(productId);
+      setWishlistStatus(status);
+    };
+    checkWishlistStatus();
+  }, [productId, isInWishlist, product]);
   
   // Single function to fetch product data
   const fetchProduct = useCallback(async (showRefresh = false) => {
@@ -77,22 +127,59 @@ const ProductDetailScreen = ({ navigation, route }) => {
     }
   }, [dispatch, productId]);
   
+  // Fetch product reviews
+  const fetchReviews = useCallback(async () => {
+    try {
+      console.log('🔄 Fetching reviews for product:', productId);
+      const result = await dispatch(fetchProductReviews({ 
+        productId, 
+        params: { page: 1, limit: 10 } 
+      })).unwrap();
+      console.log('✅ Fetch reviews result:', result);
+      setProductReviews(result);
+      return result;
+    } catch (error) {
+      console.error('Failed to fetch reviews:', error);
+      return null;
+    }
+  }, [dispatch, productId]);
+  
   // Initial load
   useEffect(() => {
     if (productId) {
       fetchProduct(true);
+      fetchReviews();
     }
-  }, [productId, fetchProduct]);
+  }, [productId, fetchProduct, fetchReviews]);
   
-  // Refresh when screen comes into focus
-  useFocusEffect(
-    useCallback(() => {
-      if (product && product._id === productId) {
-        fetchProduct(false);
-      }
-      return () => {};
-    }, [fetchProduct, product, productId])
-  );
+useFocusEffect(
+  useCallback(() => {
+    fetchProduct(false);
+    fetchReviews();
+
+    return () => {};
+  }, [productId]) // ✅ ONLY depend on productId
+);
+
+
+  
+  // Handle errors
+  useEffect(() => {
+    if (reviewsError) {
+      Alert.alert('Error', reviewsError);
+      dispatch(clearError());
+      setIsSubmitting(false);
+    }
+  }, [reviewsError, dispatch]);
+  
+  // Clear review modal state when unmounting
+  useEffect(() => {
+    return () => {
+      dispatch(clearSuccess());
+      dispatch(clearError());
+      dispatch(clearCurrentReview());
+    };
+  }, [dispatch]);
   
   // Get available colors with stock info
   const getAvailableColors = useCallback(() => {
@@ -124,13 +211,9 @@ const ProductDetailScreen = ({ navigation, route }) => {
     
     const images = [];
     
-    // If a color is selected, use its images
     if (selectedColor && selectedColor.images && selectedColor.images.length > 0) {
       images.push(...selectedColor.images);
-    } 
-    // Otherwise, get all images from product
-    else {
-      // Get images from all colors
+    } else {
       const availableColors = getAvailableColors();
       availableColors.forEach(color => {
         if (color.images && color.images.length > 0) {
@@ -138,18 +221,15 @@ const ProductDetailScreen = ({ navigation, route }) => {
         }
       });
       
-      // Add product primary image if exists
       if (product.primaryImage && !images.some(img => img.url === product.primaryImage.url)) {
         images.unshift(product.primaryImage);
       }
       
-      // Add product images array
       if (product.images && product.images.length > 0) {
         images.push(...product.images);
       }
     }
     
-    // Remove duplicates based on url
     const uniqueImages = images.filter((img, index, self) => 
       index === self.findIndex(i => i.url === img.url)
     );
@@ -167,7 +247,6 @@ const ProductDetailScreen = ({ navigation, route }) => {
       return { isAvailable: false, stock: 0, price: null, sku: null };
     }
     
-    // Find the variant in the variants array
     const variant = product.variants?.find(v => 
       v.color?.value === selectedColor.value && 
       v.size?.value === selectedSize.value
@@ -184,7 +263,6 @@ const ProductDetailScreen = ({ navigation, route }) => {
       };
     }
     
-    // If not found in variants, check quantityConfig from colorsWithPrices
     const colorData = product.colorsWithPrices?.find(c => c.value === selectedColor.value);
     if (colorData?.quantityConfig?.quantities) {
       const sizeConfig = colorData.quantityConfig.quantities.find(
@@ -369,6 +447,35 @@ const ProductDetailScreen = ({ navigation, route }) => {
     }
   }, [product, selectedColor, selectedSize, quantity, dispatch, isAddToCartDisabled, getSelectedVariantDetails, getAvailableColors, getAvailableSizes, isSelectedVariantAvailable, showWarning]);
   
+  // Handle add to wishlist
+  const handleAddToWishlist = useCallback(async () => {
+    try {
+      await addToWishlist(productId);
+      setWishlistStatus(true);
+      Alert.alert('Success', 'Product added to wishlist!');
+    } catch (error) {
+      console.error('Failed to add to wishlist:', error);
+      Alert.alert('Error', error?.message || 'Failed to add to wishlist. Please try again.');
+    }
+  }, [addToWishlist, productId]);
+  
+  // Handle remove from wishlist
+  const handleRemoveFromWishlist = useCallback(async () => {
+    try {
+      await removeFromWishlist(productId);
+      setWishlistStatus(false);
+      Alert.alert('Success', 'Product removed from wishlist!');
+    } catch (error) {
+      console.error('Failed to remove from wishlist:', error);
+      Alert.alert('Error', error?.message || 'Failed to remove from wishlist. Please try again.');
+    }
+  }, [removeFromWishlist, productId]);
+  
+  // Check if product is in wishlist
+  const productInWishlist = useCallback(() => {
+    return wishlistStatus;
+  }, [wishlistStatus]);
+  
   // Get current price
   const getCurrentPrice = useCallback(() => {
     if (!product) return 0;
@@ -403,6 +510,320 @@ const ProductDetailScreen = ({ navigation, route }) => {
     return null;
   }, [isSelectedVariantAvailable, selectedColor, selectedSize, selectedVariantStock]);
   
+  // Review Handlers
+  const handleOpenReviewModal = (review = null) => {
+    if (review) {
+      setEditingReview(review);
+      setRating(review.rating);
+      setReviewTitle(review.title || '');
+      setReviewComment(review.comment);
+    } else {
+      setEditingReview(null);
+      setRating(0);
+      setReviewTitle('');
+      setReviewComment('');
+    }
+    setShowReviewModal(true);
+  };
+  
+
+const handleSubmitReview = async () => {
+  if (rating === 0) {
+    Alert.alert('Error', 'Please select a rating');
+    return;
+  }
+
+  if (!reviewComment.trim()) {
+    Alert.alert('Error', 'Please enter your review');
+    return;
+  }
+
+  if (isSubmitting) return;
+
+  setIsSubmitting(true);
+
+  const reviewData = {
+    rating,
+    title: reviewTitle.trim(),
+    comment: reviewComment.trim(),
+  };
+
+  try {
+    if (editingReview) {
+      await dispatch(updateReview({
+        reviewId: editingReview._id,
+        reviewData
+      })).unwrap();
+    } else {
+      await dispatch(createReview({ productId, reviewData })).unwrap();
+    }
+
+    // ✅ CLOSE + RESET FIRST
+    setShowReviewModal(false);
+    resetReviewForm();
+
+    // ✅ CLEAR SUCCESS IMMEDIATELY (important)
+    dispatch(clearSuccess());
+
+    // ✅ FETCH ONCE ONLY
+    await fetchReviews();
+
+    Alert.alert(
+      'Success',
+      editingReview ? 'Review updated successfully!' : 'Review submitted successfully!'
+    );
+
+  } catch (error) {
+    Alert.alert('Error', error.message || 'Failed to submit review.');
+  } finally {
+    setIsSubmitting(false);
+  }
+};
+  
+  const handleDeleteReview = (reviewId) => {
+    Alert.alert(
+      'Delete Review',
+      'Are you sure you want to delete this review?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await dispatch(deleteReview(reviewId)).unwrap();
+              await fetchReviews();
+              Alert.alert('Success', 'Review deleted successfully!');
+            } catch (error) {
+              Alert.alert('Error', 'Failed to delete review. Please try again.');
+            }
+          }
+        }
+      ]
+    );
+  };
+  
+  const resetReviewForm = () => {
+    setRating(0);
+    setReviewTitle('');
+    setReviewComment('');
+    setEditingReview(null);
+    setIsSubmitting(false);
+  };
+  
+  // Render Star Rating
+  const renderStars = (ratingValue, interactive = false, onRatingChange = null) => {
+    const stars = [];
+    for (let i = 1; i <= 5; i++) {
+      stars.push(
+        <TouchableOpacity
+          key={i}
+          onPress={() => interactive && onRatingChange && onRatingChange(i)}
+          disabled={!interactive}
+        >
+          <Icon
+            name={i <= ratingValue ? 'star' : 'star-outline'}
+            size={24}
+            color={i <= ratingValue ? '#FFB800' : colors.gray400}
+            style={styles.starIcon}
+          />
+        </TouchableOpacity>
+      );
+    }
+    return <View style={styles.starsContainer}>{stars}</View>;
+  };
+  
+  // Render Reviews Section
+  const renderReviewsSection = () => {
+    // Safely access reviews and pagination with fallbacks
+    const reviewsList = productReviews?.reviews || [];
+    const totalCount = productReviews?.totalReviews || 0;
+    const isLoading = !productReviews && !reviewsError;
+    
+    console.log('📝 Rendering reviews section');
+    console.log('📝 reviewsList length:', reviewsList.length);
+    console.log('📝 totalCount:', totalCount);
+    
+    if (isLoading && reviewsList.length === 0) {
+      return (
+        <View style={styles.section}>
+          <View style={styles.reviewHeader}>
+            <Text style={styles.sectionTitle}>Customer Reviews</Text>
+            <TouchableOpacity onPress={() => handleOpenReviewModal()}>
+              <Text style={styles.writeReviewLink}>Write a Review</Text>
+            </TouchableOpacity>
+          </View>
+          <ActivityIndicator size="small" color={colors.primary} style={styles.reviewsLoader} />
+        </View>
+      );
+    }
+    
+    return (
+      <View style={styles.section}>
+        <View style={styles.reviewHeader}>
+          <Text style={styles.sectionTitle}>
+            Customer Reviews ({totalCount})
+          </Text>
+          <TouchableOpacity onPress={() => handleOpenReviewModal()}>
+            <Text style={styles.writeReviewLink}>Write a Review</Text>
+          </TouchableOpacity>
+        </View>
+        
+        {product?.ratings?.average > 0 && (
+          <View style={styles.reviewSummary}>
+            <Text style={styles.reviewSummaryRating}>{product.ratings.average?.toFixed(1)}</Text>
+            <View>
+              {renderStars(product.ratings.average || 0)}
+              <Text style={styles.reviewSummaryCount}>
+                Based on {product.ratings.count || 0} reviews
+              </Text>
+            </View>
+          </View>
+        )}
+        
+        {reviewsList.length === 0 ? (
+          <View style={styles.emptyReviews}>
+            <Icon name="chatbubble-outline" size={48} color={colors.gray400} />
+            <Text style={styles.emptyReviewsText}>No reviews yet</Text>
+            <Text style={styles.emptyReviewsSubtext}>Be the first to review this product</Text>
+          </View>
+        ) : (
+          <>
+            {reviewsList.slice(0, 3).map((review) => (
+              <View key={review._id} style={styles.reviewItem}>
+                <View style={styles.reviewItemHeader}>
+                  <View style={styles.reviewUserInfo}>
+                    <Icon name="person-circle-outline" size={40} color={colors.gray400} />
+                    <View>
+                      <Text style={styles.reviewUserName}>
+                        {review.user?.firstName ? `${review.user.firstName} ${review.user.lastName || ''}` : (review.user?.name || 'Anonymous User')}
+                      </Text>
+                      <Text style={styles.reviewDate}>
+                        {new Date(review.createdAt).toLocaleDateString()}
+                      </Text>
+                    </View>
+                  </View>
+                  {renderStars(review.rating)}
+                </View>
+                {review.title && (
+                  <Text style={styles.reviewTitle}>{review.title}</Text>
+                )}
+                <Text style={styles.reviewComment}>{review.comment}</Text>
+                <View style={styles.reviewActions}>
+                  <TouchableOpacity
+                    onPress={() => handleOpenReviewModal(review)}
+                    style={styles.reviewActionButton}
+                  >
+                    <Icon name="create-outline" size={18} color={colors.primary} />
+                    <Text style={styles.reviewActionText}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleDeleteReview(review._id)}
+                    style={styles.reviewActionButton}
+                  >
+                    <Icon name="trash-outline" size={18} color={colors.error} />
+                    <Text style={[styles.reviewActionText, { color: colors.error }]}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+            
+            {reviewsList.length > 3 && (
+              <TouchableOpacity
+                style={styles.viewAllReviewsButton}
+                onPress={() => {
+                  navigation.navigate('AllReviews', { productId, productName: product.name });
+                }}
+              >
+                <Text style={styles.viewAllReviewsText}>View All Reviews ({reviewsList.length - 3} more)</Text>
+              </TouchableOpacity>
+            )}
+          </>
+        )}
+      </View>
+    );
+  };
+  
+  // Render Review Modal - FIXED: Better handling of submitting state
+  const renderReviewModal = () => {
+    const submitting = isSubmitting || reviewsCreating || reviewsUpdating;
+    
+    return (
+      <Modal
+        visible={showReviewModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => {
+          if (!submitting) {
+            setShowReviewModal(false);
+            resetReviewForm();
+          }
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {editingReview ? 'Edit Review' : 'Write a Review'}
+              </Text>
+              {!submitting && (
+                <TouchableOpacity onPress={() => {
+                  setShowReviewModal(false);
+                  resetReviewForm();
+                }}>
+                  <Icon name="close" size={24} color={colors.textPrimary} />
+                </TouchableOpacity>
+              )}
+            </View>
+            
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={styles.modalBody}>
+                <Text style={styles.modalLabel}>Rating *</Text>
+                {renderStars(rating, !submitting, setRating)}
+                
+                <Text style={styles.modalLabel}>Title (Optional)</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  placeholder="Summarize your experience"
+                  value={reviewTitle}
+                  onChangeText={setReviewTitle}
+                  maxLength={100}
+                  editable={!submitting}
+                />
+                
+                <Text style={styles.modalLabel}>Review *</Text>
+                <TextInput
+                  style={[styles.modalInput, styles.modalTextArea]}
+                  placeholder="Share your experience with this product..."
+                  value={reviewComment}
+                  onChangeText={setReviewComment}
+                  multiline
+                  numberOfLines={5}
+                  textAlignVertical="top"
+                  editable={!submitting}
+                />
+                
+                <TouchableOpacity
+                  style={[styles.submitReviewButton, submitting && styles.disabledButton]}
+                  onPress={handleSubmitReview}
+                  disabled={submitting}
+                >
+                  {submitting ? (
+                    <ActivityIndicator color={colors.white} />
+                  ) : (
+                    <Text style={styles.submitReviewText}>
+                      {editingReview ? 'Update Review' : 'Submit Review'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
+  
   // Render image gallery with zoom functionality
   const renderImageGallery = useCallback(() => {
     const images = getAllImages();
@@ -424,7 +845,6 @@ const ProductDetailScreen = ({ navigation, route }) => {
           />
         </TouchableOpacity>
         
-        {/* Thumbnail Strip */}
         {images.length > 1 && (
           <ScrollView
             horizontal
@@ -451,7 +871,6 @@ const ProductDetailScreen = ({ navigation, route }) => {
           </ScrollView>
         )}
         
-        {/* Discount Badge */}
         {product?.comparePrice && product.comparePrice > getCurrentPrice() && (
           <View style={styles.discountBadge}>
             <Text style={styles.discountText}>
@@ -460,7 +879,6 @@ const ProductDetailScreen = ({ navigation, route }) => {
           </View>
         )}
         
-        {/* Image Modal for Zoom */}
         <Modal
           visible={imageModalVisible}
           transparent={true}
@@ -622,6 +1040,7 @@ const ProductDetailScreen = ({ navigation, route }) => {
   }
   
   const currentPrice = getCurrentPrice();
+  const isWishlisted = productInWishlist();
   
   return (
     <View style={styles.container}>
@@ -630,7 +1049,10 @@ const ProductDetailScreen = ({ navigation, route }) => {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => fetchProduct(true)}
+            onRefresh={() => {
+              fetchProduct(true);
+              fetchReviews();
+            }}
             colors={[colors.primary]}
             tintColor={colors.primary}
           />
@@ -650,14 +1072,14 @@ const ProductDetailScreen = ({ navigation, route }) => {
               )}
             </View>
             
-            {product.ratings && product.ratings.average > 0 && (
+            {/* {product.ratings && product.ratings.average > 0 && (
               <View style={styles.ratingContainer}>
                 <Icon name="star" size={16} color="#FFB800" />
                 <Text style={styles.rating}>
                   {product.ratings.average?.toFixed(1) || '0.0'} ({product.ratings.count || 0} reviews)
                 </Text>
               </View>
-            )}
+            )} */}
           </View>
           
           {/* Stock Warning */}
@@ -722,11 +1144,27 @@ const ProductDetailScreen = ({ navigation, route }) => {
               ))}
             </View>
           )}
+          
+          {/* Reviews Section */}
+          {renderReviewsSection()}
         </View>
       </ScrollView>
       
-      {/* Add to Cart Button */}
+      {/* Bottom Bar with Wishlist and Add to Cart Buttons */}
       <View style={styles.bottomBar}>
+        {/* Wishlist Button */}
+        <TouchableOpacity
+          style={styles.wishlistButton}
+          onPress={isWishlisted ? handleRemoveFromWishlist : handleAddToWishlist}
+        >
+          <Icon
+            name={isWishlisted ? 'heart' : 'heart-outline'}
+            size={24}
+            color={isWishlisted ? colors.error : colors.textPrimary}
+          />
+        </TouchableOpacity>
+        
+        {/* Add to Cart Button */}
         <TouchableOpacity 
           style={[
             styles.addToCartButton, 
@@ -741,6 +1179,9 @@ const ProductDetailScreen = ({ navigation, route }) => {
           )}
         </TouchableOpacity>
       </View>
+      
+      {/* Review Modal */}
+      {renderReviewModal()}
     </View>
   );
 };

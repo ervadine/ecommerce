@@ -1,7 +1,7 @@
 {
   "cli": {
     "appVersionSource": "remote",
-    "requireCommit": true
+    "requireCommit": false
   },
   "build": {
     "development": {
@@ -10,7 +10,8 @@
       "channel": "development",
       "env": {
         "NPM_CONFIG_LEGACY_PEER_DEPS": "true",
-        "EXPO_PUBLIC_API_URL": "http://10.0.0.38:8280"
+        "EXPO_PUBLIC_API_URL": "http://10.0.0.38:8280/api/v1",
+        "EXPO_PUBLIC_STRIPE_PUBLIC_KEY": "pk_live_51TJeTs4nSzaODMfLMC5uiSiDh9jt2CaKJmfqpVOI4N9Y6okDSlWHpqR9KDKspjj4vh3BFN6ZwZtVn1z9perL12Gb00XSCwXJkQ"
       },
       "android": {
         "gradleCommand": ":app:assembleDebug",
@@ -22,7 +23,8 @@
       "channel": "preview",
       "env": {
         "NPM_CONFIG_LEGACY_PEER_DEPS": "true",
-        "EXPO_PUBLIC_API_URL": "http://10.0.0.38:8280"
+        "EXPO_PUBLIC_API_URL": "http://10.0.0.38:8280/api/v1",
+        "EXPO_PUBLIC_STRIPE_PUBLIC_KEY": "pk_live_51TJeTs4nSzaODMfLMC5uiSiDh9jt2CaKJmfqpVOI4N9Y6okDSlWHpqR9KDKspjj4vh3BFN6ZwZtVn1z9perL12Gb00XSCwXJkQ"
       },
       "android": {
         "buildType": "apk"
@@ -32,7 +34,8 @@
       "channel": "production",
       "env": {
         "NPM_CONFIG_LEGACY_PEER_DEPS": "true",
-        "EXPO_PUBLIC_API_URL": "http://10.0.0.38:8280"
+        "EXPO_PUBLIC_API_URL": "https://your-production-api.com",
+        "EXPO_PUBLIC_STRIPE_PUBLIC_KEY": "pk_live_51TJeTs4nSzaODMfLMC5uiSiDh9jt2CaKJmfqpVOI4N9Y6okDSlWHpqR9KDKspjj4vh3BFN6ZwZtVn1z9perL12Gb00XSCwXJkQ"
       },
       "autoIncrement": true,
       "android": {

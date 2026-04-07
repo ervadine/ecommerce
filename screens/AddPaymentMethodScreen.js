@@ -11,127 +11,163 @@ import {
   Switch,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Ionicons';
+import { CardField, useStripe } from '@stripe/stripe-react-native';
 import { colors } from '../constants/colors';
 import { useUserProfile } from '../hooks/useUserProfile';
 
 const AddPaymentMethodScreen = ({ navigation }) => {
   const { addPaymentCard, isLoading: globalLoading } = useUserProfile();
+  const { createPaymentMethod } = useStripe();
   const [isLoading, setIsLoading] = useState(false);
   const [paymentType, setPaymentType] = useState('card');
+  const [showBillingAddress, setShowBillingAddress] = useState(false);
+  const [cardDetails, setCardDetails] = useState(null);
   
   const [formData, setFormData] = useState({
-    cardNumber: '',
     cardholderName: '',
-    expiryMonth: '',
-    expiryYear: '',
-    cvv: '',
     isDefault: false,
   });
 
-  const [errors, setErrors] = useState({});
+  const [billingAddress, setBillingAddress] = useState({
+    street: '',
+    apt: '',
+    city: '',
+    state: '',
+    zipCode: '',
+    country: 'US',
+  });
 
-  const detectCardType = (cardNumber) => {
-    const cleaned = cardNumber.replace(/\s/g, '');
-    if (/^4/.test(cleaned)) return 'Visa';
-    if (/^5[1-5]/.test(cleaned)) return 'MasterCard';
-    if (/^3[47]/.test(cleaned)) return 'American Express';
-    if (/^6(?:011|5)/.test(cleaned)) return 'Discover';
-    return 'Other';
+  const [errors, setErrors] = useState({});
+  const [billingErrors, setBillingErrors] = useState({});
+
+  const validateBillingAddress = () => {
+    const newErrors = {};
+    
+    if (showBillingAddress) {
+      if (!billingAddress.street.trim()) {
+        newErrors.street = 'Street address is required';
+      }
+      if (!billingAddress.city.trim()) {
+        newErrors.city = 'City is required';
+      }
+      if (!billingAddress.state.trim()) {
+        newErrors.state = 'State is required';
+      }
+      if (!billingAddress.zipCode.trim()) {
+        newErrors.zipCode = 'Zip code is required';
+      } else if (!/^\d{5}(-\d{4})?$/.test(billingAddress.zipCode)) {
+        newErrors.zipCode = 'Invalid zip code format';
+      }
+      if (!billingAddress.country.trim()) {
+        newErrors.country = 'Country is required';
+      }
+    }
+    
+    setBillingErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
 
   const validateForm = () => {
     const newErrors = {};
 
-    if (!formData.cardNumber.trim()) {
-      newErrors.cardNumber = 'Card number is required';
-    } else if (!/^\d{16}$/.test(formData.cardNumber.replace(/\s/g, ''))) {
-      newErrors.cardNumber = 'Invalid card number';
+    if (!cardDetails?.complete) {
+      newErrors.card = 'Please enter complete card details';
     }
 
     if (!formData.cardholderName.trim()) {
       newErrors.cardholderName = 'Cardholder name is required';
     }
 
-    if (!formData.expiryMonth.trim()) {
-      newErrors.expiryMonth = 'Required';
-    } else if (!/^\d{2}$/.test(formData.expiryMonth) || parseInt(formData.expiryMonth) < 1 || parseInt(formData.expiryMonth) > 12) {
-      newErrors.expiryMonth = 'Invalid month';
-    }
-
-    if (!formData.expiryYear.trim()) {
-      newErrors.expiryYear = 'Required';
-    } else if (!/^\d{2}$/.test(formData.expiryYear)) {
-      newErrors.expiryYear = 'Invalid year';
-    }
-
-    if (!formData.cvv.trim()) {
-      newErrors.cvv = 'CVV is required';
-    } else if (!/^\d{3,4}$/.test(formData.cvv)) {
-      newErrors.cvv = 'Invalid CVV';
-    }
-
-    // Check if card is expired
-    const currentYear = new Date().getFullYear() % 100;
-    const currentMonth = new Date().getMonth() + 1;
-    const expMonth = parseInt(formData.expiryMonth);
-    const expYear = parseInt(formData.expiryYear);
-
-    if (expYear < currentYear || (expYear === currentYear && expMonth < currentMonth)) {
-      newErrors.expiryMonth = 'Card has expired';
-      newErrors.expiryYear = 'Card has expired';
-    }
-
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    
+    const isCardValid = Object.keys(newErrors).length === 0;
+    const isAddressValid = validateBillingAddress();
+    
+    return isCardValid && isAddressValid;
   };
 
-const handleSave = async () => {
-  if (!validateForm()) return;
+  const handleSave = async () => {
+    if (!validateForm()) return;
 
-  setIsLoading(true);
-  
-  try {
-    const cleanedCardNumber = formData.cardNumber.replace(/\s/g, '');
-    const cardType = detectCardType(cleanedCardNumber);
-    const lastFourDigits = cleanedCardNumber.slice(-4);
-    const fullYear = 2000 + parseInt(formData.expiryYear);
+    setIsLoading(true);
     
-    const cardData = {
-      cardNumber: cleanedCardNumber,  // Send full card number
-      cardholderName: formData.cardholderName,
-      lastFourDigits: lastFourDigits,
-      expiryMonth: parseInt(formData.expiryMonth),
-      expiryYear: fullYear,
-      cardType: cardType,
-      isDefault: formData.isDefault,
-      paymentToken: `token_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    };
+    try {
+      console.log('🔄 Creating Stripe PaymentMethod...');
+      console.log('Card brand:', cardDetails?.brand);
+      console.log('Card last4:', cardDetails?.last4);
+      
+      // Create PaymentMethod using Stripe's secure UI component
+      const { paymentMethod, error } = await createPaymentMethod({
+        paymentMethodType: 'Card',
+        paymentMethodData: {
+          billingDetails: {
+            name: formData.cardholderName,
+            address: showBillingAddress ? {
+              line1: billingAddress.street,
+              line2: billingAddress.apt || '',
+              city: billingAddress.city,
+              state: billingAddress.state,
+              postalCode: billingAddress.zipCode,
+              country: billingAddress.country,
+            } : undefined,
+          },
+        },
+      });
 
-    await addPaymentCard(cardData);
-    Alert.alert('Success', 'Payment method added successfully');
-    navigation.goBack();
-  } catch (error) {
-    console.error('Add payment card error:', error);
-    Alert.alert('Error', error?.message || 'Failed to add payment method');
-  } finally {
-    setIsLoading(false);
-  }
-};
+      if (error) {
+        console.error('❌ PaymentMethod creation error:', error);
+        
+        if (error.code === 'Failed') {
+          Alert.alert(
+            'Error', 
+            'Please check that all card details are entered correctly.\n\n' +
+            'Make sure you have entered a valid card number, expiry date, and CVV.'
+          );
+        } else if (error.message) {
+          Alert.alert('Error', error.message);
+        } else {
+          Alert.alert('Error', 'Failed to process card. Please try again.');
+        }
+        setIsLoading(false);
+        return;
+      }
 
-  const formatCardNumber = (text) => {
-    const cleaned = text.replace(/\s/g, '');
-    const matches = cleaned.match(/\d{4,16}/g);
-    const match = (matches && matches[0]) || '';
-    const parts = [];
+      console.log('✅ PaymentMethod created successfully:', {
+        id: paymentMethod.id,
+        last4: paymentMethod.card?.last4,
+        brand: paymentMethod.card?.brand,
+      });
 
-    for (let i = 0; i < match.length; i += 4) {
-      parts.push(match.substring(i, i + 4));
-    }
+      // Get expiry from paymentMethod
+      const expMonth = paymentMethod.card?.expMonth || 0;
+      const expYear = paymentMethod.card?.expYear || 0;
 
-    if (parts.length) {
-      return parts.join(' ');
-    } else {
-      return text;
+      // Send PaymentMethod ID to your backend
+      const cardData = {
+        stripePaymentMethodId: paymentMethod.id,
+        cardholderName: formData.cardholderName,
+        expiryMonth: expMonth,
+        expiryYear: expYear,
+        isDefault: formData.isDefault,
+        cardType: paymentMethod.card?.brand || cardDetails?.brand || 'Unknown',
+        billingAddress: showBillingAddress ? billingAddress : undefined,
+      };
+
+      console.log('📤 Sending to backend:', {
+        stripePaymentMethodId: cardData.stripePaymentMethodId,
+        cardholderName: cardData.cardholderName,
+        isDefault: cardData.isDefault,
+      });
+
+      await addPaymentCard(cardData);
+      
+      Alert.alert('Success', 'Payment method added successfully');
+      navigation.goBack();
+    } catch (error) {
+      console.error('❌ Add payment card error:', error);
+      Alert.alert('Error', error?.message || 'Failed to add payment method');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -159,27 +195,50 @@ const handleSave = async () => {
               Credit/Debit Card
             </Text>
           </TouchableOpacity>
-
-         
         </View>
 
         {paymentType === 'card' ? (
           <>
-            {/* Card Number */}
+            {/* Stripe Card Field */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Card Number <Text style={styles.required}>*</Text></Text>
-              <View style={[styles.inputContainer, errors.cardNumber && styles.inputError]}>
-                <Icon name="card-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="1234 5678 9012 3456"
-                  value={formData.cardNumber}
-                  onChangeText={(text) => setFormData({ ...formData, cardNumber: formatCardNumber(text) })}
-                  keyboardType="numeric"
-                  maxLength={19}
+              <Text style={styles.label}>Card Details <Text style={styles.required}>*</Text></Text>
+              <View style={[styles.cardFieldContainer, errors.card && styles.inputError]}>
+                <CardField
+                  postalCodeEnabled={false}
+                  placeholders={{
+                    number: '4242 4242 4242 4242',
+                    expiration: 'MM/YY',
+                    cvc: 'CVC',
+                  }}
+                  cardStyle={{
+                    backgroundColor: colors.white,
+                    textColor: colors.textPrimary,
+                    placeholderColor: colors.gray400,
+                    borderColor: colors.gray200,
+                    borderWidth: 1,
+                    borderRadius: 12,
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 50,
+                  }}
+                  onCardChange={(cardDetails) => {
+                    console.log('Card details changed:', {
+                      complete: cardDetails.complete,
+                      brand: cardDetails.brand,
+                      last4: cardDetails.last4,
+                    });
+                    setCardDetails(cardDetails);
+                    if (errors.card) {
+                      setErrors({ ...errors, card: null });
+                    }
+                  }}
+                  onFocus={(focusedField) => {
+                    console.log('Focus field:', focusedField);
+                  }}
                 />
               </View>
-              {errors.cardNumber && <Text style={styles.errorText}>{errors.cardNumber}</Text>}
+              {errors.card && <Text style={styles.errorText}>{errors.card}</Text>}
             </View>
 
             {/* Cardholder Name */}
@@ -198,60 +257,135 @@ const handleSave = async () => {
               {errors.cardholderName && <Text style={styles.errorText}>{errors.cardholderName}</Text>}
             </View>
 
-            {/* Expiry and CVV */}
-            <View style={styles.row}>
-              <View style={[styles.inputGroup, styles.halfWidth]}>
-                <Text style={styles.label}>Expiry Date <Text style={styles.required}>*</Text></Text>
-                <View style={styles.expiryRow}>
-                  <View style={[styles.expiryInput, errors.expiryMonth && styles.inputError]}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="MM"
-                      value={formData.expiryMonth}
-                      onChangeText={(text) => setFormData({ ...formData, expiryMonth: text.replace(/[^0-9]/g, '') })}
-                      keyboardType="numeric"
-                      maxLength={2}
-                    />
-                  </View>
-                  <Text style={styles.expirySeparator}>/</Text>
-                  <View style={[styles.expiryInput, errors.expiryYear && styles.inputError]}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="YY"
-                      value={formData.expiryYear}
-                      onChangeText={(text) => setFormData({ ...formData, expiryYear: text.replace(/[^0-9]/g, '') })}
-                      keyboardType="numeric"
-                      maxLength={2}
-                    />
-                  </View>
-                </View>
-                {(errors.expiryMonth || errors.expiryYear) && (
-                  <Text style={styles.errorText}>
-                    {errors.expiryMonth || errors.expiryYear}
-                  </Text>
-                )}
-              </View>
+            {/* Billing Address Toggle */}
+            <TouchableOpacity 
+              style={styles.billingToggle}
+              onPress={() => setShowBillingAddress(!showBillingAddress)}
+            >
+              <Icon 
+                name={showBillingAddress ? "chevron-up" : "chevron-down"} 
+                size={20} 
+                color={colors.primary} 
+              />
+              <Text style={styles.billingToggleText}>
+                {showBillingAddress ? "Hide Billing Address" : "Add Billing Address (Optional)"}
+              </Text>
+            </TouchableOpacity>
 
-              <View style={[styles.inputGroup, styles.halfWidth]}>
-                <Text style={styles.label}>CVV <Text style={styles.required}>*</Text></Text>
-                <View style={[styles.inputContainer, errors.cvv && styles.inputError]}>
-                  <Icon name="lock-closed-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="123"
-                    value={formData.cvv}
-                    onChangeText={(text) => setFormData({ ...formData, cvv: text.replace(/[^0-9]/g, '') })}
-                    keyboardType="numeric"
-                    maxLength={4}
-                    secureTextEntry
-                  />
+            {/* Billing Address Fields */}
+            {showBillingAddress && (
+              <View style={styles.billingSection}>
+                <Text style={styles.billingTitle}>Billing Address</Text>
+                
+                {/* Street Address */}
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Street Address <Text style={styles.required}>*</Text></Text>
+                  <View style={[styles.inputContainer, billingErrors.street && styles.inputError]}>
+                    <Icon name="home-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="123 Main St"
+                      value={billingAddress.street}
+                      onChangeText={(text) => setBillingAddress({ ...billingAddress, street: text })}
+                    />
+                  </View>
+                  {billingErrors.street && <Text style={styles.errorText}>{billingErrors.street}</Text>}
                 </View>
-                {errors.cvv && <Text style={styles.errorText}>{errors.cvv}</Text>}
+
+                {/* Apartment/Suite (Optional) */}
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Apartment/Suite (Optional)</Text>
+                  <View style={styles.inputContainer}>
+                    <Icon name="business-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Apt 4B, Suite 100"
+                      value={billingAddress.apt}
+                      onChangeText={(text) => setBillingAddress({ ...billingAddress, apt: text })}
+                    />
+                  </View>
+                </View>
+
+                {/* City */}
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>City <Text style={styles.required}>*</Text></Text>
+                  <View style={[styles.inputContainer, billingErrors.city && styles.inputError]}>
+                    <Icon name="location-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="New York"
+                      value={billingAddress.city}
+                      onChangeText={(text) => setBillingAddress({ ...billingAddress, city: text })}
+                    />
+                  </View>
+                  {billingErrors.city && <Text style={styles.errorText}>{billingErrors.city}</Text>}
+                </View>
+
+                {/* State and Zip Code Row */}
+                <View style={styles.row}>
+                  <View style={[styles.inputGroup, styles.halfWidth]}>
+                    <Text style={styles.label}>State <Text style={styles.required}>*</Text></Text>
+                    <View style={[styles.inputContainer, billingErrors.state && styles.inputError]}>
+                      <Icon name="flag-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
+                      <TextInput
+                        style={styles.input}
+                        placeholder="NY"
+                        value={billingAddress.state}
+                        onChangeText={(text) => setBillingAddress({ ...billingAddress, state: text.toUpperCase() })}
+                        maxLength={2}
+                        autoCapitalize="characters"
+                      />
+                    </View>
+                    {billingErrors.state && <Text style={styles.errorText}>{billingErrors.state}</Text>}
+                  </View>
+
+                  <View style={[styles.inputGroup, styles.halfWidth]}>
+                    <Text style={styles.label}>Zip Code <Text style={styles.required}>*</Text></Text>
+                    <View style={[styles.inputContainer, billingErrors.zipCode && styles.inputError]}>
+                      <Icon name="mail-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
+                      <TextInput
+                        style={styles.input}
+                        placeholder="10001"
+                        value={billingAddress.zipCode}
+                        onChangeText={(text) => setBillingAddress({ ...billingAddress, zipCode: text.replace(/[^0-9-]/g, '') })}
+                        keyboardType="numeric"
+                        maxLength={10}
+                      />
+                    </View>
+                    {billingErrors.zipCode && <Text style={styles.errorText}>{billingErrors.zipCode}</Text>}
+                  </View>
+                </View>
+
+                {/* Country */}
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Country <Text style={styles.required}>*</Text></Text>
+                  <View style={[styles.inputContainer, billingErrors.country && styles.inputError]}>
+                    <Icon name="globe-outline" size={20} color={colors.gray400} style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="United States"
+                      value={billingAddress.country}
+                      onChangeText={(text) => setBillingAddress({ ...billingAddress, country: text })}
+                    />
+                  </View>
+                  {billingErrors.country && <Text style={styles.errorText}>{billingErrors.country}</Text>}
+                </View>
               </View>
+            )}
+
+            {/* Set as Default */}
+            <View style={styles.switchContainer}>
+              <Text style={styles.switchLabel}>Set as default payment method</Text>
+              <Switch
+                value={formData.isDefault}
+                onValueChange={(value) => setFormData({ ...formData, isDefault: value })}
+                trackColor={{ false: colors.gray300, true: colors.primary }}
+                thumbColor={colors.white}
+              />
             </View>
           </>
         ) : (
-          // PayPal Login Form
+          // PayPal Form (can be implemented later)
           <View style={styles.paypalContainer}>
             <Icon name="logo-paypal" size={64} color="#0070BA" />
             <Text style={styles.paypalText}>
@@ -272,17 +406,6 @@ const handleSave = async () => {
             </View>
           </View>
         )}
-
-        {/* Set as Default */}
-        <View style={styles.switchContainer}>
-          <Text style={styles.switchLabel}>Set as default payment method</Text>
-          <Switch
-            value={formData.isDefault}
-            onValueChange={(value) => setFormData({ ...formData, isDefault: value })}
-            trackColor={{ false: colors.gray300, true: colors.primary }}
-            thumbColor={colors.white}
-          />
-        </View>
 
         {/* Security Note */}
         <View style={styles.securityNote}>
@@ -379,6 +502,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.gray200,
   },
+  cardFieldContainer: {
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.gray200,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+  },
   inputError: {
     borderColor: colors.error,
   },
@@ -391,28 +522,35 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.textPrimary,
   },
-  expiryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  expiryInput: {
-    flex: 1,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: colors.gray200,
-  },
-  expirySeparator: {
-    marginHorizontal: 8,
-    fontSize: 18,
-    color: colors.textSecondary,
-  },
   errorText: {
     color: colors.error,
     fontSize: 12,
     marginTop: 4,
     marginLeft: 16,
+  },
+  billingToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginBottom: 8,
+  },
+  billingToggleText: {
+    marginLeft: 8,
+    fontSize: 14,
+    color: colors.primary,
+    fontWeight: '500',
+  },
+  billingSection: {
+    backgroundColor: colors.gray100,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+  },
+  billingTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: 16,
   },
   paypalContainer: {
     alignItems: 'center',

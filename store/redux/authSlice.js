@@ -179,7 +179,7 @@ export const addToWishlist = createAsyncThunk(
 export const removeFromWishlist = createAsyncThunk(
   "auth/removeFromWishlist",
   async (productId, { rejectWithValue }) => {
-    try {
+    try { 
       const data = await AuthService.removeFromWishlist(productId);
       return data;
     } catch (error) {
@@ -334,6 +334,138 @@ export const updateCardLastUsed = createAsyncThunk(
 );
 
 
+
+// store/redux/authSlice.js - Add this thunk after your other thunks
+
+// Check Auth Status - This will verify if the user is still authenticated
+export const checkAuthStatus = createAsyncThunk(
+  "auth/checkStatus",
+  async (_, { rejectWithValue, getState }) => {
+    try {
+      // First, try to get token from AsyncStorage
+      const token = await AsyncStorage.getItem('token');
+      const userStr = await AsyncStorage.getItem('user');
+      
+      if (!token || !userStr) {
+        // No token found, user is not authenticated
+        return { isAuthenticated: false, user: null, token: null };
+      }
+      
+      // Parse user data
+      const user = JSON.parse(userStr);
+      
+      // Optional: Verify token with backend
+      // You can call an endpoint to verify if the token is still valid
+      try {
+        const response = await AuthService.verifyToken(token);
+        if (response && response.valid) {
+          return {
+            isAuthenticated: true,
+            user: response.user || user,
+            token: token
+          };
+        } else {
+          // Token is invalid, clear storage
+          await AsyncStorage.removeItem('token');
+          await AsyncStorage.removeItem('user');
+          return { isAuthenticated: false, user: null, token: null };
+        }
+      } catch (verifyError) {
+        // If verification endpoint doesn't exist or fails, assume token is valid
+        // but we should still check if token is expired
+        console.log('Token verification failed, checking token existence only:', verifyError);
+        
+        // Basic token validation - check if it's expired (if JWT)
+        const isTokenExpired = checkIfTokenExpired(token);
+        if (isTokenExpired) {
+          await AsyncStorage.removeItem('token');
+          await AsyncStorage.removeItem('user');
+          return { isAuthenticated: false, user: null, token: null };
+        }
+        
+        return {
+          isAuthenticated: true,
+          user: user,
+          token: token
+        };
+      }
+    } catch (error) {
+      console.error('Error checking auth status:', error);
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+// Helper function to check if JWT token is expired
+const checkIfTokenExpired = (token) => {
+  try {
+    if (!token) return true;
+    
+    // Split the token and get the payload
+    const parts = token.split('.');
+    if (parts.length !== 3) return true;
+    
+    const payload = JSON.parse(atob(parts[1]));
+    const exp = payload.exp;
+    
+    if (!exp) return false; // No expiration, assume valid
+    
+    const now = Math.floor(Date.now() / 1000);
+    return exp < now;
+  } catch (error) {
+    console.log('Error checking token expiration:', error);
+    return true;
+  }
+};
+
+// Also add a simple thunk to just load from storage without verification
+export const loadAuthFromStorage = createAsyncThunk(
+  "auth/loadFromStorage",
+  async (_, { rejectWithValue }) => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const userStr = await AsyncStorage.getItem('user');
+      const user = userStr ? JSON.parse(userStr) : null;
+      
+      return {
+        token,
+        user,
+        isAuthenticated: !!token && !!user
+      };
+    } catch (error) {
+      console.error('Error loading auth from storage:', error);
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+
+// Add these to your authSlice
+export const deleteUser = createAsyncThunk(
+  'auth/deleteUser',
+  async (userId, { rejectWithValue }) => {
+    try {
+      const response = await api.delete(`/users/delete-user/${userId}`);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const reactivateUser = createAsyncThunk(
+  'auth/reactivateUser',
+  async (userId, { rejectWithValue }) => {
+    try {
+      const response = await api.put(`/users/reactivate-user/${userId}`);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+
 // Initial state with defaults (no AsyncStorage here)
 const initialState = {
   // User authentication state
@@ -360,6 +492,10 @@ const authSlice = createSlice({
       state.success = false;
     },
     resetAuthState: (state) => {
+      state.user = null;
+      state.token = null; 
+      state.isAuthenticated = false;
+      state.paymentCards = [];
       state.isLoading = false;
       state.error = null;
       state.success = false;
@@ -838,7 +974,6 @@ const authSlice = createSlice({
   state.success = false;
 })
 
-// Update Card Last Used
 .addCase(updateCardLastUsed.pending, (state) => {
   state.isLoading = true;
   state.error = null;
@@ -859,8 +994,69 @@ const authSlice = createSlice({
 .addCase(updateCardLastUsed.rejected, (state, action) => {
   state.isLoading = false;
   state.error = action.payload;
-});
+}).addCase(checkAuthStatus.pending, (state) => {
+  state.isLoading = true;
+  state.error = null;
+})
+.addCase(checkAuthStatus.fulfilled, (state, action) => {
+  state.isLoading = false;
+  state.isAuthenticated = action.payload.isAuthenticated;
+  state.user = action.payload.user;
+  state.token = action.payload.token;
   
+  // If not authenticated, clear everything
+  if (!action.payload.isAuthenticated) {
+    state.user = null;
+    state.token = null;
+    state.paymentCards = [];
+  }
+})
+.addCase(checkAuthStatus.rejected, (state, action) => {
+  state.isLoading = false;
+  state.error = action.payload;
+  state.isAuthenticated = false;
+  state.user = null;
+  state.token = null;
+})
+  .addCase(deleteUser.pending, (state) => {
+        state.isLoading = true;
+        state.error = null;
+        state.success = false;
+      })
+      .addCase(deleteUser.fulfilled, (state, action) => {
+        state.isLoading = false;
+        state.success = true;
+        state.message = action.payload.message;
+        // If the deleted user is the currently logged-in user, log them out
+        if (state.user && state.user._id === action.meta.arg) {
+          state.user = null;
+          state.token = null;
+          state.isAuthenticated = false;
+        }
+      })
+      .addCase(deleteUser.rejected, (state, action) => {
+        state.isLoading = false;
+        state.error = action.payload?.message || 'Failed to delete user';
+        state.success = false;
+      }).addCase(reactivateUser.pending, (state) => {
+        state.isLoading = true;
+        state.error = null;
+        state.success = false;
+      })
+      .addCase(reactivateUser.fulfilled, (state, action) => {
+        state.isLoading = false;
+        state.success = true;
+        state.message = action.payload.message;
+        // If the reactivated user is the currently logged-in user, update their active status
+        if (state.user && state.user._id === action.meta.arg) {
+          state.user.isActive = true;
+        }
+      })
+      .addCase(reactivateUser.rejected, (state, action) => {
+        state.isLoading = false;
+        state.error = action.payload?.message || 'Failed to reactivate user';
+        state.success = false;
+      });
 
 
 },});
@@ -869,7 +1065,8 @@ export const {
   clearError, 
   clearMessage, 
   resetAuthState, 
-  setUserFromStorage
+  setUserFromStorage,
+  
 } = authSlice.actions;
 
 // Selectors
@@ -898,7 +1095,7 @@ export const selectPaymentCards = (state) => {
   // Try to get from user first, then from direct state
   return state.auth.user?.paymentCards || state.auth.paymentCards || [];
 };
-
+export const selectAuthLoading = (state) => state.auth.isLoading || false;
 export const selectDefaultPaymentCard = createSelector(
   [selectPaymentCards],
   (paymentCards) => {
